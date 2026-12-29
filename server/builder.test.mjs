@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCart, buildValueCart, scoreGames, wilsonLowerBound } from '../shared/builder.mjs';
+import { buildCart, buildValueCart, recommendGames, scoreGames, wilsonLowerBound } from '../shared/builder.mjs';
 
 function bruteForceValue(games, budgetIdr) {
   const budget = Math.floor(Number(budgetIdr));
@@ -174,4 +174,21 @@ test('pinned games are included and budget respected', () => {
 test('pinned over budget returns error', () => {
   const res = buildCart(sampleGames, 5000, { mode: 'value', pinned: [1] });
   assert.equal(typeof res.error, 'string');
+});
+
+test('recommend follows favorite genres and budget, gives reason', () => {
+  const games = [
+    { appid: 1, name: 'RPG A', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 100000, discount_percent: 0, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
+    { appid: 2, name: 'Action B', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 100000, discount_percent: 0, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['Action'] },
+    { appid: 3, name: 'RPG Mahal', type: 'game', is_free: false, final_price_idr: 500000, price_idr: 500000, discount_percent: 0, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
+  ];
+  const res = recommendGames(games, { budget: 150000, favoriteGenres: ['RPG'] });
+  assert.equal(res.error, undefined);
+  assert.deepEqual(res.items.map((g) => g.appid), [1]);
+  assert.ok(res.items[0].reason.includes('RPG'));
+});
+
+test('recommend rejects missing budget/genre', () => {
+  assert.equal(typeof recommendGames(sampleGames, { budget: 0, favoriteGenres: ['Action'] }).error, 'string');
+  assert.equal(typeof recommendGames(sampleGames, { budget: 100000, favoriteGenres: [] }).error, 'string');
 });

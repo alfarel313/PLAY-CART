@@ -61,6 +61,15 @@ export default function App() {
   const [catalog, setCatalog] = useState([]);
   const [pinned, setPinned] = useState([]);
 
+  const [favGenres, setFavGenres] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem('playcart_fav_genres_v1') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+  });
+  const [recBudget, setRecBudget] = useState('360000');
+  const [recLoading, setRecLoading] = useState(false);
+  const [recError, setRecError] = useState('');
+  const [recs, setRecs] = useState(null);
+  const [compareIds, setCompareIds] = useState([]);
+
   useEffect(() => {
     fetch('/api/games')
       .then((r) => r.json())
@@ -78,6 +87,10 @@ export default function App() {
   useEffect(() => {
     saveWishlist(wishlist);
   }, [wishlist]);
+
+  useEffect(() => {
+    localStorage.setItem('playcart_fav_genres_v1', JSON.stringify(favGenres));
+  }, [favGenres]);
 
   useEffect(() => {
     if (page !== 'deals') return;
@@ -171,6 +184,42 @@ export default function App() {
     setPage('builder');
   }
 
+  function toggleFavGenre(g) {
+    setFavGenres((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
+  }
+
+  function toggleCompare(appid) {
+    setCompareIds((prev) => {
+      if (prev.includes(appid)) return prev.filter((x) => x !== appid);
+      if (prev.length >= 4) return prev; // max 4
+      return [...prev, appid];
+    });
+  }
+
+  async function onRecommend(e) {
+    e.preventDefault();
+    setRecError('');
+    setRecs(null);
+    const num = Number(String(recBudget).replace(/[^0-9-]/g, ''));
+    if (!Number.isFinite(num) || num <= 0) { setRecError('Budget harus angka lebih dari 0.'); return; }
+    if (favGenres.length === 0) { setRecError('Pilih minimal satu genre favorit.'); return; }
+    setRecLoading(true);
+    try {
+      const res = await fetch('/api/recommend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ budget: num, favoriteGenres: favGenres, limit: 6 }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setRecError(data.error || 'Terjadi kesalahan.'); return; }
+      setRecs(data);
+    } catch {
+      setRecError('Gagal menghubungi server. Coba lagi.');
+    } finally {
+      setRecLoading(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-bg text-text">
       <header className="border-b border-border bg-bg">
@@ -181,10 +230,12 @@ export default function App() {
             </div>
             <div className="text-sm text-muted">Find Your Games. Fit Your Budget.</div>
           </div>
-          <nav className="flex gap-2">
+          <nav className="flex flex-wrap gap-2">
             <Tab active={page === 'builder'} onClick={() => setPage('builder')}>Budget Builder</Tab>
             <Tab active={page === 'deals'} onClick={() => setPage('deals')}>Deals</Tab>
             <Tab active={page === 'wishlist'} onClick={() => setPage('wishlist')}>Wishlist ({wishlist.length})</Tab>
+            <Tab active={page === 'recommend'} onClick={() => setPage('recommend')}>Rekomendasi</Tab>
+            <Tab active={page === 'compare'} onClick={() => setPage('compare')}>Compare ({compareIds.length})</Tab>
           </nav>
         </div>
       </header>
@@ -287,7 +338,7 @@ export default function App() {
                 ) : (
                   <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {result.items.map((g) => (
-                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} />
+                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
                     ))}
                   </div>
                 )}
@@ -332,11 +383,11 @@ export default function App() {
               </div>
             ) : (
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {deals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} />)}
+                {deals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />)}
               </div>
             )}
           </section>
-        ) : (
+        ) : page === 'wishlist' ? (
           <section>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -371,6 +422,56 @@ export default function App() {
               </div>
             )}
           </section>
+        ) : page === 'recommend' ? (
+          <section>
+            <h1 className="text-2xl font-semibold text-text">Rekomendasi</h1>
+            <p className="mt-1 text-sm text-muted">Pilih genre favorit dan budget. Aku kasih game yang cocok + alasan singkat.</p>
+
+            <form onSubmit={onRecommend} className="mt-5 rounded-xl border border-border bg-surface p-5">
+              <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
+                <label>
+                  <span className="mb-1 block text-sm text-muted">Budget (IDR)</span>
+                  <input inputMode="numeric" value={recBudget} onChange={(e) => setRecBudget(e.target.value)} className="w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-text outline-none focus:border-accent" placeholder="contoh: 360000" />
+                </label>
+                <button type="submit" disabled={recLoading} className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60">
+                  {recLoading ? 'Memuat...' : 'Cari Rekomendasi'}
+                </button>
+              </div>
+              <div className="mt-4">
+                <div className="mb-2 text-sm text-muted">Genre favorit</div>
+                <div className="flex flex-wrap gap-2">
+                  {genreOptions.map((g) => {
+                    const active = favGenres.includes(g);
+                    return (
+                      <button type="button" key={g} onClick={() => toggleFavGenre(g)} className={`rounded-full border px-3 py-1 text-sm ${active ? 'border-accent bg-accent text-[#171A21]' : 'border-border bg-bg text-muted hover:text-text'}`}>
+                        {g}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {recError && <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{recError}</div>}
+            </form>
+
+            {recs && (
+              <div className="mt-6">
+                {recs.items.length === 0 ? (
+                  <div className="rounded-xl border border-border bg-surface px-5 py-8 text-center text-muted">{recs.message || 'Tidak ada rekomendasi.'}</div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {recs.items.map((g) => (
+                      <div key={g.appid} className="space-y-2">
+                        <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                        <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted"><span className="text-text">Alasan:</span> {g.reason}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        ) : (
+          <ComparePage catalog={catalog} compareIds={compareIds} onToggleCompare={toggleCompare} onClear={() => setCompareIds([])} />
         )}
       </main>
     </div>
@@ -400,7 +501,7 @@ function Stat({ label, value, accent }) {
   );
 }
 
-function GameCard({ game: g, wished, onToggleWish }) {
+function GameCard({ game: g, wished, onToggleWish, compared, onToggleCompare }) {
   return (
     <article className="overflow-hidden rounded-xl border border-border bg-surface">
       <a href={g.steam_url} target="_blank" rel="noreferrer">
@@ -424,10 +525,15 @@ function GameCard({ game: g, wished, onToggleWish }) {
         </div>
         <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted">
           <span>Rating: {ratingPct(g)}%</span>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {onToggleWish && (
               <button type="button" onClick={() => onToggleWish(g)} className="underline decoration-border hover:text-text">
                 {wished ? 'Tersimpan' : 'Wishlist'}
+              </button>
+            )}
+            {onToggleCompare && (
+              <button type="button" onClick={() => onToggleCompare(g.appid)} className="underline decoration-border hover:text-text">
+                {compared ? 'Di Compare' : 'Compare'}
               </button>
             )}
             <a href={g.steam_url} target="_blank" rel="noreferrer" className="underline decoration-border hover:text-text">
@@ -469,6 +575,61 @@ function WishlistCard({ wish, game, onRemove, onBuildOne }) {
         </div>
       </div>
     </article>
+  );
+}
+
+function ComparePage({ catalog, compareIds, onToggleCompare, onClear }) {
+  const games = compareIds.map((id) => catalog.find((g) => g.appid === id)).filter(Boolean);
+  const rows = [
+    { label: 'Harga', render: (g) => fmtIdr(g.final_price_idr) },
+    { label: 'Harga normal', render: (g) => g.price_idr != null ? fmtIdr(g.price_idr) : 'Tidak tersedia' },
+    { label: 'Diskon', render: (g) => g.discount_percent ? `-${g.discount_percent}%` : '0%' },
+    { label: 'Rating', render: (g) => `${ratingPct(g)}%` },
+    { label: 'Genre', render: (g) => (g.genres || []).join(', ') || 'Tidak tersedia' },
+    { label: 'Jumlah review', render: (g) => g.total_reviews ? Number(g.total_reviews).toLocaleString('id-ID') : 'Tidak tersedia' },
+    { label: 'Playtime', render: () => 'Tidak tersedia' },
+  ];
+
+  return (
+    <section>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-text">Compare</h1>
+          <p className="mt-1 text-sm text-muted">Bandingkan 2–4 game. Pilih dari Builder/Deals/Rekomendasi (tombol Compare).</p>
+        </div>
+        {games.length > 0 && <button type="button" onClick={onClear} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted hover:text-text">Kosongkan</button>}
+      </div>
+
+      {games.length < 2 ? (
+        <div className="mt-6 rounded-xl border border-border bg-surface px-5 py-8 text-center text-muted">
+          Pilih minimal 2 game untuk dibandingkan. Dipilih: {games.length}/4.
+        </div>
+      ) : (
+        <div className="mt-6 overflow-x-auto rounded-xl border border-border">
+          <table className="min-w-full bg-surface text-sm">
+            <thead>
+              <tr className="border-b border-border">
+                <th className="px-4 py-3 text-left text-muted">Field</th>
+                {games.map((g) => (
+                  <th key={g.appid} className="px-4 py-3 text-left align-top">
+                    <div className="font-semibold text-text">{g.name}</div>
+                    <button type="button" onClick={() => onToggleCompare(g.appid)} className="mt-1 text-xs text-muted underline decoration-border hover:text-text">hapus</button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.label} className="border-b border-border last:border-0">
+                  <td className="px-4 py-3 text-muted">{row.label}</td>
+                  {games.map((g) => <td key={g.appid} className="px-4 py-3 text-text">{row.render(g)}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 

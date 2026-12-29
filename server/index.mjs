@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { migrate, getCatalog, getDeals, getCatalogMeta } from './db.mjs';
-import { buildCart } from '../shared/builder.mjs';
+import { buildCart, recommendGames } from '../shared/builder.mjs';
 import { startDailyRefresh, refreshPrices } from './refresh.mjs';
 
 const app = express();
@@ -38,6 +38,20 @@ app.post('/api/refresh', async (_req, res) => {
     res.json(result);
   } catch (e) {
     res.status(500).json({ error: 'Gagal refresh harga.', detail: String(e.message || e) });
+  }
+});
+
+app.post('/api/recommend', async (req, res) => {
+  try {
+    const budget = Number(req.body?.budget);
+    const favoriteGenres = Array.isArray(req.body?.favoriteGenres) ? req.body.favoriteGenres : [];
+    const limit = Number(req.body?.limit ?? 6);
+    const games = await getCatalog();
+    const result = recommendGames(games, { budget, favoriteGenres, limit: Number.isFinite(limit) ? limit : 6 });
+    if (result.error) return res.status(400).json({ error: result.error });
+    res.json(result);
+  } catch (e) {
+    res.status(500).json({ error: 'Gagal membuat rekomendasi.' });
   }
 });
 

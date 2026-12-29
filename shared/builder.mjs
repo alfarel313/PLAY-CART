@@ -209,6 +209,42 @@ export function buildValueCart(games, budgetIdr) {
   return buildCart(games, budgetIdr, { mode: 'value' });
 }
 
+export function recommendGames(games, { budget, favoriteGenres = [], limit = 6 } = {}) {
+  const budgetInt = Math.floor(Number(budget));
+  if (!Number.isFinite(budgetInt) || budgetInt <= 0) {
+    return { error: 'Budget harus angka lebih dari 0.' };
+  }
+  const fav = new Set((favoriteGenres || []).map((g) => String(g).toLowerCase()));
+  if (fav.size === 0) {
+    return { error: 'Pilih minimal satu genre favorit.' };
+  }
+
+  const scored = scoreGames(games).filter((g) => g.final_price_idr <= budgetInt);
+  const matched = scored.filter((g) => (g.genres || []).some((x) => fav.has(String(x).toLowerCase())));
+  const items = matched
+    .sort((a, b) => (b._scores.S - a._scores.S) || (b._scores.rating - a._scores.rating) || (a.final_price_idr - b.final_price_idr))
+    .slice(0, limit)
+    .map(({ _scores, ...rest }) => {
+      const matchedGenres = (rest.genres || []).filter((x) => fav.has(String(x).toLowerCase()));
+      const reasons = [];
+      if (matchedGenres.length > 0) reasons.push(`Genre cocok: ${matchedGenres.join(', ')}`);
+      if (rest.discount_percent > 0) reasons.push(`Diskon ${rest.discount_percent}%`);
+      reasons.push(`Skor nilai ${_scores.S.toFixed(1)}/100`);
+      return {
+        ...rest,
+        score: Number(_scores.S.toFixed(2)),
+        rating_score: Number(_scores.rating.toFixed(2)),
+        reason: reasons.join('. ') + '.',
+      };
+    });
+
+  return {
+    budget: budgetInt,
+    items,
+    message: items.length === 0 ? 'Tidak ada rekomendasi yang cocok dengan genre favorit dan budget ini.' : undefined,
+  };
+}
+
 export function formatIdr(amount) {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(amount);
 }
