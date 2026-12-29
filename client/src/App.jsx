@@ -41,7 +41,7 @@ const SORTS = [
 ];
 
 export default function App() {
-  const [page, setPage] = useState('builder');
+  const [page, setPage] = useState('home');
   const [budget, setBudget] = useState('360000');
   const [mode, setMode] = useState('value');
   const [genres, setGenres] = useState([]);
@@ -78,6 +78,8 @@ export default function App() {
   const [steamLoading, setSteamLoading] = useState(false);
   const [steamError, setSteamError] = useState('');
   const [steamInfo, setSteamInfo] = useState('');
+
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     fetch('/api/games')
@@ -269,29 +271,166 @@ export default function App() {
     setSteamError('');
   }
 
-  return (
-    <div className="min-h-screen bg-bg text-text">
-      <header className="border-b border-border bg-bg">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4">
-          <div>
-            <div className="text-xl font-bold tracking-wide text-text">
-              <span className="text-accent">PLAY</span> CART
-            </div>
-            <div className="text-sm text-muted">Find Your Games. Fit Your Budget.</div>
-          </div>
-          <nav className="flex flex-wrap gap-2">
-            <Tab active={page === 'builder'} onClick={() => setPage('builder')}>Budget Builder</Tab>
-            <Tab active={page === 'deals'} onClick={() => setPage('deals')}>Deals</Tab>
-            <Tab active={page === 'wishlist'} onClick={() => setPage('wishlist')}>Wishlist ({wishlist.length})</Tab>
-            <Tab active={page === 'recommend'} onClick={() => setPage('recommend')}>Rekomendasi</Tab>
-            <Tab active={page === 'compare'} onClick={() => setPage('compare')}>Compare ({compareIds.length})</Tab>
-            <Tab active={page === 'library'} onClick={() => setPage('library')}>My Library</Tab>
-          </nav>
-        </div>
-      </header>
+  const searchQ = search.trim().toLowerCase();
+  const searchResults = searchQ
+    ? catalog.filter((g) => String(g.name || '').toLowerCase().includes(searchQ)).slice(0, 8)
+    : [];
 
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        {page === 'builder' ? (
+  const trending = [...catalog]
+    .filter((g) => g.discount_percent > 0)
+    .sort((a, b) => (b.discount_percent - a.discount_percent) || ((b.total_reviews || 0) - (a.total_reviews || 0)))
+    .slice(0, 4);
+  const topDeal = trending[0] || catalog[0];
+
+  return (
+    <div className="min-h-screen bg-bg text-text md:flex">
+      <aside className="border-b border-border bg-bg md:sticky md:top-0 md:flex md:h-screen md:w-72 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
+        <div className="px-5 py-6">
+          <div className="text-3xl font-bold tracking-wide text-text">
+            <span className="text-accent">PLAY</span> CART
+          </div>
+          <div className="mt-3 flex items-center gap-3 text-base text-muted">
+            <LogoMark />
+            <span>Find Your Games. Fit Your Budget.</span>
+          </div>
+        </div>
+        <nav className="flex gap-2 overflow-x-auto px-4 pb-4 md:flex-1 md:flex-col md:overflow-visible md:px-3">
+          <Tab active={page === 'home'} onClick={() => setPage('home')} icon={<IconHome />}>Home</Tab>
+          <Tab active={page === 'builder'} onClick={() => setPage('builder')} icon={<IconCart />}>Budget Builder</Tab>
+          <Tab active={page === 'deals'} onClick={() => setPage('deals')} icon={<IconTag />}>Deals</Tab>
+          <Tab active={page === 'wishlist'} onClick={() => setPage('wishlist')} icon={<IconHeart />}>Wishlist ({wishlist.length})</Tab>
+          <Tab active={page === 'compare'} onClick={() => setPage('compare')} icon={<IconCompare />}>Compare ({compareIds.length})</Tab>
+          <Tab active={page === 'library'} onClick={() => setPage('library')} icon={<IconUser />}>My Library</Tab>
+        </nav>
+        <div className="hidden px-5 py-4 text-sm text-muted md:block">Steam Indonesia · IDR</div>
+      </aside>
+
+      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full sm:max-w-md">
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 pl-9 text-sm text-text outline-none placeholder:text-muted focus:border-accent"
+              placeholder="Cari game..."
+              aria-label="Cari game"
+            />
+            <svg className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.6" />
+              <path d="m16 16 4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+            {searchQ && (
+              <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-lg border border-border bg-surface shadow-lg">
+                {searchResults.length === 0 ? (
+                  <div className="px-3 py-2 text-sm text-muted">Game tidak ditemukan.</div>
+                ) : (
+                  searchResults.map((g) => (
+                    <button
+                      key={g.appid}
+                      type="button"
+                      onClick={() => { setCompareIds((prev) => prev.includes(g.appid) ? prev : prev.length >= 4 ? prev : [...prev, g.appid]); setPage('compare'); setSearch(''); }}
+                      className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-bg"
+                    >
+                      <span className="truncate text-text">{g.name}</span>
+                      <span className="shrink-0 text-xs text-muted">{fmtIdr(g.final_price_idr)}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+          <div className="text-xs text-muted">Steam Indonesia · IDR</div>
+        </div>
+
+        {page === 'home' ? (
+          <section className="space-y-6">
+            {topDeal && (
+              <div className="relative overflow-hidden rounded-2xl border border-border bg-surface">
+                <img src={topDeal.header_image} alt={topDeal.name} className="h-72 w-full object-cover md:h-[380px]" />
+                <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/75 to-transparent" />
+                <div className="absolute inset-0 flex items-end p-6 md:p-8">
+                  <div className="max-w-xl">
+                    <div className="mb-2 inline-flex rounded bg-accent px-2 py-1 text-xs font-bold text-[#171A21]">TRENDING DEAL</div>
+                    <h1 className="text-3xl font-bold text-text md:text-5xl">{topDeal.name}</h1>
+                    <p className="mt-2 text-sm text-muted md:text-base">{(topDeal.genres || []).slice(0, 3).join(' · ')} · Rating {ratingPct(topDeal)}%</p>
+                    <div className="mt-4 flex items-center gap-3">
+                      {topDeal.discount_percent > 0 && <span className="text-sm text-muted line-through">{fmtIdr(topDeal.price_idr)}</span>}
+                      <span className="text-2xl font-bold text-accent">{fmtIdr(topDeal.final_price_idr)}</span>
+                      {topDeal.discount_percent > 0 && <span className="rounded bg-accent px-2 py-1 text-sm font-bold text-[#171A21]">-{topDeal.discount_percent}%</span>}
+                    </div>
+                    <div className="mt-5 flex flex-wrap gap-3">
+                      <button type="button" onClick={() => setPage('builder')} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-[#171A21] hover:brightness-110">Build My Cart</button>
+                      <button type="button" onClick={() => setPage('deals')} className="rounded-lg border border-border bg-bg/70 px-4 py-2.5 text-sm text-text hover:border-muted">Lihat Deals</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Stat label="Game diskon" value={String(catalog.filter((g) => g.discount_percent > 0).length)} />
+              <Stat label="Katalog berbayar" value={String(catalog.length)} />
+              <Stat label="Update harga" value={fmtDate(lastUpdated)} />
+            </div>
+
+            <div className="rounded-xl border border-border bg-surface p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-semibold text-text">Ringkasan Diskon</h2>
+                  <p className="mt-1 text-sm text-muted">Diskon terbesar saat ini.</p>
+                </div>
+                <button type="button" onClick={() => setPage('deals')} className="text-sm text-muted underline decoration-border hover:text-text">Lihat semua</button>
+              </div>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {trending.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />)}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-surface p-5">
+              <h2 className="text-xl font-semibold text-text">Rekomendasi Game</h2>
+              <p className="mt-1 text-sm text-muted">Pilih genre favorit dan budget. Game yang sudah dimiliki (My Library) otomatis dikecualikan.</p>
+              <form onSubmit={onRecommend} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
+                <label>
+                  <span className="mb-1 block text-sm text-muted">Budget (IDR)</span>
+                  <input inputMode="numeric" value={recBudget} onChange={(e) => setRecBudget(e.target.value)} className="w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-text outline-none focus:border-accent" placeholder="contoh: 360000" />
+                </label>
+                <button type="submit" disabled={recLoading} className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60">
+                  {recLoading ? 'Memuat...' : 'Cari Rekomendasi'}
+                </button>
+              </form>
+              <div className="mt-4">
+                <div className="mb-2 text-sm text-muted">Genre favorit</div>
+                <div className="flex flex-wrap gap-2">
+                  {genreOptions.map((g) => {
+                    const active = favGenres.includes(g);
+                    return (
+                      <button type="button" key={g} onClick={() => toggleFavGenre(g)} className={`rounded-full border px-3 py-1 text-sm ${active ? 'border-accent bg-accent text-[#171A21]' : 'border-border bg-bg text-muted hover:text-text'}`}>
+                        {g}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {recError && <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{recError}</div>}
+              {recs && (
+                <div className="mt-5">
+                  {recs.items.length === 0 ? (
+                    <div className="rounded-xl border border-border bg-bg px-5 py-8 text-center text-muted">{recs.message || 'Tidak ada rekomendasi.'}</div>
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                      {recs.items.map((g) => (
+                        <div key={g.appid} className="space-y-2">
+                          <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                          <div className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-muted"><span className="text-text">Alasan:</span> {g.reason}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        ) : page === 'builder' ? (
           <>
             <section className="rounded-xl border border-border bg-surface p-5">
               <h1 className="text-2xl font-semibold text-text">Budget Builder</h1>
@@ -472,54 +611,6 @@ export default function App() {
               </div>
             )}
           </section>
-        ) : page === 'recommend' ? (
-          <section>
-            <h1 className="text-2xl font-semibold text-text">Rekomendasi</h1>
-            <p className="mt-1 text-sm text-muted">Pilih genre favorit dan budget. Aku kasih game yang cocok + alasan singkat.</p>
-
-            <form onSubmit={onRecommend} className="mt-5 rounded-xl border border-border bg-surface p-5">
-              <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
-                <label>
-                  <span className="mb-1 block text-sm text-muted">Budget (IDR)</span>
-                  <input inputMode="numeric" value={recBudget} onChange={(e) => setRecBudget(e.target.value)} className="w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-text outline-none focus:border-accent" placeholder="contoh: 360000" />
-                </label>
-                <button type="submit" disabled={recLoading} className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60">
-                  {recLoading ? 'Memuat...' : 'Cari Rekomendasi'}
-                </button>
-              </div>
-              <div className="mt-4">
-                <div className="mb-2 text-sm text-muted">Genre favorit</div>
-                <div className="flex flex-wrap gap-2">
-                  {genreOptions.map((g) => {
-                    const active = favGenres.includes(g);
-                    return (
-                      <button type="button" key={g} onClick={() => toggleFavGenre(g)} className={`rounded-full border px-3 py-1 text-sm ${active ? 'border-accent bg-accent text-[#171A21]' : 'border-border bg-bg text-muted hover:text-text'}`}>
-                        {g}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              {recError && <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{recError}</div>}
-            </form>
-
-            {recs && (
-              <div className="mt-6">
-                {recs.items.length === 0 ? (
-                  <div className="rounded-xl border border-border bg-surface px-5 py-8 text-center text-muted">{recs.message || 'Tidak ada rekomendasi.'}</div>
-                ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {recs.items.map((g) => (
-                      <div key={g.appid} className="space-y-2">
-                        <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
-                        <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs text-muted"><span className="text-text">Alasan:</span> {g.reason}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
         ) : page === 'compare' ? (
           <ComparePage catalog={catalog} compareIds={compareIds} onToggleCompare={toggleCompare} onClear={() => setCompareIds([])} />
         ) : (
@@ -562,18 +653,55 @@ export default function App() {
   );
 }
 
-function Tab({ active, onClick, children }) {
+function Tab({ active, onClick, icon, children }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`rounded-lg px-3 py-2 text-sm font-medium ${
-        active ? 'bg-accent text-[#171A21]' : 'border border-border bg-surface text-muted hover:text-text'
+      className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-3 text-left text-base font-medium md:w-full ${
+        active ? 'bg-accent text-[#171A21]' : 'border border-border bg-surface text-muted hover:text-text md:border-transparent md:bg-transparent'
       }`}
     >
-      {children}
+      <span className={active ? 'text-[#171A21]' : 'text-muted'}>{icon}</span>
+      <span>{children}</span>
     </button>
   );
+}
+
+function LogoMark() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 text-accent">
+      <path d="M7 7.5h11l-1 7.5H9.2L7 7.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M7 7.5 6.2 5H4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="10" cy="18" r="1.2" fill="currentColor" />
+      <circle cx="16" cy="18" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconBase({ children }) {
+  return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">{children}</svg>;
+}
+function IconCart() {
+  return <IconBase><path d="M7 7.5h11l-1 7.5H9.2L7 7.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M7 7.5 6.2 5H4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><circle cx="10" cy="18" r="1.1" fill="currentColor" /><circle cx="16" cy="18" r="1.1" fill="currentColor" /></IconBase>;
+}
+function IconTag() {
+  return <IconBase><path d="M3 7.5 7.5 3H13l8 8-7 7-8-8V7.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><circle cx="8.8" cy="7.8" r="1" fill="currentColor" /></IconBase>;
+}
+function IconHeart() {
+  return <IconBase><path d="M12 19s-7-4.2-7-9.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7 2.4c0 5-7 9.2-7 9.2Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></IconBase>;
+}
+function IconSpark() {
+  return <IconBase><path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="m18 15 .9 2.1 2.1.9-2.1.9L18 21l-.9-2.1-2.1-.9 2.1-.9.9-2.1Z" fill="currentColor" /></IconBase>;
+}
+function IconCompare() {
+  return <IconBase><path d="M7 5v14M17 5v14M4 8h6M14 16h6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><circle cx="7" cy="8" r="1.5" fill="currentColor" /><circle cx="17" cy="16" r="1.5" fill="currentColor" /></IconBase>;
+}
+function IconHome() {
+  return <IconBase><path d="M4 10.5 12 4l8 6.5V20h-5v-4.5h-6V20H4v-9.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></IconBase>;
+}
+function IconUser() {
+  return <IconBase><path d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" strokeWidth="1.6" /><path d="M5 19.5c0-3 3-5 7-5s7 2 7 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></IconBase>;
 }
 
 function Stat({ label, value, accent }) {
