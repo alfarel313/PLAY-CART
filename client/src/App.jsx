@@ -276,6 +276,12 @@ export default function App() {
     ? catalog.filter((g) => String(g.name || '').toLowerCase().includes(searchQ)).slice(0, 8)
     : [];
 
+  const ownedSet = new Set((ownedAppIds || []).map(Number));
+  const ownedInCatalog = catalog
+    .filter((g) => ownedSet.has(Number(g.appid)))
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+  const ownedMissingCount = Math.max(0, ownedSet.size - ownedInCatalog.length);
+
   const trending = [...catalog]
     .filter((g) => g.discount_percent > 0)
     .sort((a, b) => (b.discount_percent - a.discount_percent) || ((b.total_reviews || 0) - (a.total_reviews || 0)))
@@ -635,15 +641,44 @@ export default function App() {
               {steamInfo && <div className="mt-4 rounded-lg border border-border bg-bg px-4 py-3 text-sm text-muted">{steamInfo}</div>}
             </form>
 
-            <div className="mt-4 rounded-xl border border-border bg-surface p-5 text-sm">
-              <div className="text-muted">Status</div>
-              <div className="mt-2 space-y-1 text-text">
-                <div>SteamID: <span className="text-muted">{steamId || 'Belum tersambung'}</span></div>
-                <div>Game dimiliki terbaca: <span className="text-muted">{ownedAppIds.length}</span></div>
-                <div>Dipakai di: <span className="text-muted">Rekomendasi (game dimiliki diexclude)</span></div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <Stat label="SteamID" value={steamId || 'Belum tersambung'} />
+              <Stat label="Game dimiliki (Steam)" value={String(ownedAppIds.length)} accent />
+              <Stat label="Cocok di katalog PlayCart" value={String(ownedInCatalog.length)} />
+            </div>
+
+            <div className="mt-4 rounded-xl border border-border bg-surface p-5">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <h2 className="text-xl font-semibold text-text">Game yang sudah dimiliki</h2>
+                  <p className="mt-1 text-sm text-muted">
+                    Game ini otomatis dikecualikan dari Rekomendasi.
+                    {ownedMissingCount > 0 ? ` ${ownedMissingCount} game lain dimiliki di Steam tapi tidak ada di katalog PlayCart.` : ''}
+                  </p>
+                </div>
               </div>
+
+              {ownedAppIds.length === 0 ? (
+                <div className="mt-5 rounded-xl border border-border bg-bg px-5 py-8 text-center text-muted">
+                  Belum ada data library. Sync profil Steam untuk menampilkan game yang dimiliki.
+                </div>
+              ) : ownedInCatalog.length === 0 ? (
+                <div className="mt-5 rounded-xl border border-border bg-bg px-5 py-8 text-center text-muted">
+                  {ownedAppIds.length} game terbaca dari Steam, tapi belum ada yang cocok dengan katalog PlayCart saat ini.
+                </div>
+              ) : (
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {ownedInCatalog.map((g) => (
+                    <div key={g.appid} className="space-y-2">
+                      <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                      <div className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent">Dimiliki di Steam · dikecualikan dari Rekomendasi</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="mt-4 text-xs text-muted">
-                Butuh profil & Game details publik. Steam API key disimpan di backend (env), tidak pernah dikirim ke frontend.
+                Butuh profil &amp; Game details publik. Steam API key disimpan di backend (env), tidak pernah dikirim ke frontend.
               </div>
             </div>
           </section>
