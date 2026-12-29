@@ -70,6 +70,15 @@ export default function App() {
   const [recs, setRecs] = useState(null);
   const [compareIds, setCompareIds] = useState([]);
 
+  const [steamProfile, setSteamProfile] = useState(() => localStorage.getItem('playcart_steam_profile_v1') || '');
+  const [steamId, setSteamId] = useState(() => localStorage.getItem('playcart_steam_id_v1') || '');
+  const [ownedAppIds, setOwnedAppIds] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem('playcart_owned_appids_v1') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+  });
+  const [steamLoading, setSteamLoading] = useState(false);
+  const [steamError, setSteamError] = useState('');
+  const [steamInfo, setSteamInfo] = useState('');
+
   useEffect(() => {
     fetch('/api/games')
       .then((r) => r.json())
@@ -91,6 +100,10 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem('playcart_fav_genres_v1', JSON.stringify(favGenres));
   }, [favGenres]);
+
+  useEffect(() => { localStorage.setItem('playcart_steam_profile_v1', steamProfile); }, [steamProfile]);
+  useEffect(() => { localStorage.setItem('playcart_steam_id_v1', steamId); }, [steamId]);
+  useEffect(() => { localStorage.setItem('playcart_owned_appids_v1', JSON.stringify(ownedAppIds)); }, [ownedAppIds]);
 
   useEffect(() => {
     if (page !== 'deals') return;
@@ -208,7 +221,7 @@ export default function App() {
       const res = await fetch('/api/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ budget: num, favoriteGenres: favGenres, limit: 6 }),
+        body: JSON.stringify({ budget: num, favoriteGenres: favGenres, limit: 6, excludeAppIds: ownedAppIds }),
       });
       const data = await res.json();
       if (!res.ok) { setRecError(data.error || 'Terjadi kesalahan.'); return; }
@@ -218,6 +231,42 @@ export default function App() {
     } finally {
       setRecLoading(false);
     }
+  }
+
+  async function onSyncSteam(e) {
+    e.preventDefault();
+    setSteamError('');
+    setSteamInfo('');
+    if (!steamProfile.trim()) { setSteamError('Masukkan URL profil / SteamID / vanity.'); return; }
+    setSteamLoading(true);
+    try {
+      const res = await fetch('/api/steam/library', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile: steamProfile.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setSteamError(data.error || 'Gagal sinkron Steam.'); return; }
+      setSteamId(String(data.steamid || ''));
+      setOwnedAppIds(Array.isArray(data.appids) ? data.appids : []);
+      const n = Array.isArray(data.appids) ? data.appids.length : 0;
+      if (data.private_hint && n === 0) {
+        setSteamInfo('Profil/library tampak privat atau kosong. Buka: Steam > Edit Profile > Privacy Settings > My profile: Public, Game details: Public (uncheck "Always keep my total playtime private"). Lalu sync lagi.');
+      } else {
+        setSteamInfo(`Sinkron berhasil. SteamID ${data.steamid}. Game dimiliki terbaca: ${n}. Rekomendasi akan mengecualikan game ini.`);
+      }
+    } catch {
+      setSteamError('Gagal menghubungi server. Coba lagi.');
+    } finally {
+      setSteamLoading(false);
+    }
+  }
+
+  function clearSteam() {
+    setSteamId('');
+    setOwnedAppIds([]);
+    setSteamInfo('');
+    setSteamError('');
   }
 
   return (
@@ -236,6 +285,7 @@ export default function App() {
             <Tab active={page === 'wishlist'} onClick={() => setPage('wishlist')}>Wishlist ({wishlist.length})</Tab>
             <Tab active={page === 'recommend'} onClick={() => setPage('recommend')}>Rekomendasi</Tab>
             <Tab active={page === 'compare'} onClick={() => setPage('compare')}>Compare ({compareIds.length})</Tab>
+            <Tab active={page === 'library'} onClick={() => setPage('library')}>My Library</Tab>
           </nav>
         </div>
       </header>
@@ -470,8 +520,42 @@ export default function App() {
               </div>
             )}
           </section>
-        ) : (
+        ) : page === 'compare' ? (
           <ComparePage catalog={catalog} compareIds={compareIds} onToggleCompare={toggleCompare} onClear={() => setCompareIds([])} />
+        ) : (
+          <section>
+            <h1 className="text-2xl font-semibold text-text">My Library (opsional)</h1>
+            <p className="mt-1 text-sm text-muted">Sinkron library Steam untuk mengecualikan game yang sudah dimiliki dari Rekomendasi. Tanpa login. Semua fitur lain tetap jalan tanpa ini.</p>
+
+            <form onSubmit={onSyncSteam} className="mt-5 rounded-xl border border-border bg-surface p-5">
+              <label className="block">
+                <span className="mb-1 block text-sm text-muted">URL profil / SteamID / vanity</span>
+                <input value={steamProfile} onChange={(e) => setSteamProfile(e.target.value)} className="w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-text outline-none focus:border-accent" placeholder="contoh: https://steamcommunity.com/id/namamu atau 7656..." />
+              </label>
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button type="submit" disabled={steamLoading} className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60">
+                  {steamLoading ? 'Sinkron...' : 'Sync Library'}
+                </button>
+                {(steamId || ownedAppIds.length > 0) && (
+                  <button type="button" onClick={clearSteam} className="rounded-lg border border-border bg-bg px-4 py-2.5 text-sm text-muted hover:text-text">Putuskan / hapus data lokal</button>
+                )}
+              </div>
+              {steamError && <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{steamError}</div>}
+              {steamInfo && <div className="mt-4 rounded-lg border border-border bg-bg px-4 py-3 text-sm text-muted">{steamInfo}</div>}
+            </form>
+
+            <div className="mt-4 rounded-xl border border-border bg-surface p-5 text-sm">
+              <div className="text-muted">Status</div>
+              <div className="mt-2 space-y-1 text-text">
+                <div>SteamID: <span className="text-muted">{steamId || 'Belum tersambung'}</span></div>
+                <div>Game dimiliki terbaca: <span className="text-muted">{ownedAppIds.length}</span></div>
+                <div>Dipakai di: <span className="text-muted">Rekomendasi (game dimiliki diexclude)</span></div>
+              </div>
+              <div className="mt-4 text-xs text-muted">
+                Butuh profil & Game details publik. Steam API key disimpan di backend (env), tidak pernah dikirim ke frontend.
+              </div>
+            </div>
+          </section>
         )}
       </main>
     </div>

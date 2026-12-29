@@ -209,7 +209,7 @@ export function buildValueCart(games, budgetIdr) {
   return buildCart(games, budgetIdr, { mode: 'value' });
 }
 
-export function recommendGames(games, { budget, favoriteGenres = [], limit = 6 } = {}) {
+export function recommendGames(games, { budget, favoriteGenres = [], limit = 6, excludeAppIds = [] } = {}) {
   const budgetInt = Math.floor(Number(budget));
   if (!Number.isFinite(budgetInt) || budgetInt <= 0) {
     return { error: 'Budget harus angka lebih dari 0.' };
@@ -218,8 +218,9 @@ export function recommendGames(games, { budget, favoriteGenres = [], limit = 6 }
   if (fav.size === 0) {
     return { error: 'Pilih minimal satu genre favorit.' };
   }
+  const exclude = new Set((excludeAppIds || []).map((x) => Number(x)).filter(Number.isFinite));
 
-  const scored = scoreGames(games).filter((g) => g.final_price_idr <= budgetInt);
+  const scored = scoreGames(games).filter((g) => g.final_price_idr <= budgetInt && !exclude.has(Number(g.appid)));
   const matched = scored.filter((g) => (g.genres || []).some((x) => fav.has(String(x).toLowerCase())));
   const items = matched
     .sort((a, b) => (b._scores.S - a._scores.S) || (b._scores.rating - a._scores.rating) || (a.final_price_idr - b.final_price_idr))

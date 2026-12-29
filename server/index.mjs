@@ -4,6 +4,7 @@ import cors from 'cors';
 import { migrate, getCatalog, getDeals, getCatalogMeta } from './db.mjs';
 import { buildCart, recommendGames } from '../shared/builder.mjs';
 import { startDailyRefresh, refreshPrices } from './refresh.mjs';
+import { resolveSteamId, getOwnedGames } from './steam.mjs';
 
 const app = express();
 app.use(cors());
@@ -41,13 +42,37 @@ app.post('/api/refresh', async (_req, res) => {
   }
 });
 
+app.post('/api/steam/resolve', async (req, res) => {
+  try {
+    const out = await resolveSteamId(req.body?.profile);
+    if (out.error) return res.status(400).json({ error: out.error });
+    res.json(out);
+  } catch (e) {
+    if (e.code === 'NO_KEY') return res.status(400).json({ error: e.message });
+    res.status(500).json({ error: 'Gagal menghubungi Steam API.' });
+  }
+});
+
+app.post('/api/steam/library', async (req, res) => {
+  try {
+    const resolved = await resolveSteamId(req.body?.profile);
+    if (resolved.error) return res.status(400).json({ error: resolved.error });
+    const lib = await getOwnedGames(resolved.steamid);
+    res.json(lib);
+  } catch (e) {
+    if (e.code === 'NO_KEY') return res.status(400).json({ error: e.message });
+    res.status(500).json({ error: 'Gagal mengambil library Steam.' });
+  }
+});
+
 app.post('/api/recommend', async (req, res) => {
   try {
     const budget = Number(req.body?.budget);
     const favoriteGenres = Array.isArray(req.body?.favoriteGenres) ? req.body.favoriteGenres : [];
     const limit = Number(req.body?.limit ?? 6);
+    const excludeAppIds = Array.isArray(req.body?.excludeAppIds) ? req.body.excludeAppIds : [];
     const games = await getCatalog();
-    const result = recommendGames(games, { budget, favoriteGenres, limit: Number.isFinite(limit) ? limit : 6 });
+    const result = recommendGames(games, { budget, favoriteGenres, limit: Number.isFinite(limit) ? limit : 6, excludeAppIds });
     if (result.error) return res.status(400).json({ error: result.error });
     res.json(result);
   } catch (e) {

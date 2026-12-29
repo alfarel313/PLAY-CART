@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCart, buildValueCart, recommendGames, scoreGames, wilsonLowerBound } from '../shared/builder.mjs';
+import { parseSteamInput } from './steam.mjs';
 
 function bruteForceValue(games, budgetIdr) {
   const budget = Math.floor(Number(budgetIdr));
@@ -191,4 +192,21 @@ test('recommend follows favorite genres and budget, gives reason', () => {
 test('recommend rejects missing budget/genre', () => {
   assert.equal(typeof recommendGames(sampleGames, { budget: 0, favoriteGenres: ['Action'] }).error, 'string');
   assert.equal(typeof recommendGames(sampleGames, { budget: 100000, favoriteGenres: [] }).error, 'string');
+});
+
+test('recommend excludes owned appids', () => {
+  const games = [
+    { appid: 1, name: 'RPG A', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 100000, discount_percent: 0, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
+    { appid: 2, name: 'RPG B', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 100000, discount_percent: 0, total_positive: 800, total_negative: 200, total_reviews: 1000, genres: ['RPG'] },
+  ];
+  const res = recommendGames(games, { budget: 150000, favoriteGenres: ['RPG'], excludeAppIds: [1] });
+  assert.deepEqual(res.items.map((g) => g.appid), [2]);
+});
+
+test('parseSteamInput handles steamid, profile url, vanity', () => {
+  assert.deepEqual(parseSteamInput('76561198000000000'), { steamId: '76561198000000000' });
+  assert.deepEqual(parseSteamInput('https://steamcommunity.com/profiles/76561198000000000/'), { steamId: '76561198000000000' });
+  assert.deepEqual(parseSteamInput('https://steamcommunity.com/id/gaben'), { vanity: 'gaben' });
+  assert.deepEqual(parseSteamInput('gaben'), { vanity: 'gaben' });
+  assert.equal(typeof parseSteamInput('').error, 'string');
 });
