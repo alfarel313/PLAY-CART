@@ -105,29 +105,7 @@ function objectiveValue(game, mode) {
   return Number(game.final_price_idr) * (0.9 * (game._scores?.S ?? 0) + 0.1 * 100);
 }
 
-export function buildCart(games, budgetIdr, { mode = 'value', genres = [] } = {}) {
-  const budget = Number(budgetIdr);
-  if (!Number.isFinite(budget) || budget <= 0) {
-    return { error: 'Budget harus angka lebih dari 0.' };
-  }
-  const allowedModes = new Set(['value', 'max_games', 'highest_rated', 'genre', 'coop']);
-  if (!allowedModes.has(mode)) {
-    return { error: 'Mode tidak dikenal.' };
-  }
-
-  const budgetInt = Math.floor(budget);
-  const capacity = Math.floor(budgetInt / 100);
-
-  const filtered = filterGames(games, { mode, genres });
-  const scored = scoreGames(filtered).filter((g) => g.final_price_idr <= budgetInt);
-
-  if (scored.length === 0 || capacity <= 0) {
-    const msg = mode === 'genre' && (!genres || genres.length === 0)
-      ? 'Pilih minimal satu genre.'
-      : 'Tidak ada game yang muat dengan budget ini.';
-    return { budget: budgetInt, total: 0, remaining: budgetInt, percent_used: 0, items: [], message: msg, mode };
-  }
-
+function pickBest(scored, capacity, mode) {
   const n = scored.length;
   const dp = Array.from({ length: n + 1 }, () => new Float64Array(capacity + 1));
   const take = Array.from({ length: n + 1 }, () => new Uint8Array(capacity + 1));
@@ -161,11 +139,56 @@ export function buildCart(games, budgetIdr, { mode = 'value', genres = [] } = {}
     }
   }
   picked.reverse();
+  return picked;
+}
 
+export function buildCart(games, budgetIdr, { mode = 'value', genres = [], pinned = [] } = {}) {
+  const budget = Number(budgetIdr);
+  if (!Number.isFinite(budget) || budget <= 0) {
+    return { error: 'Budget harus angka lebih dari 0.' };
+  }
+  const allowedModes = new Set(['value', 'max_games', 'highest_rated', 'genre', 'coop']);
+  if (!allowedModes.has(mode)) {
+    return { error: 'Mode tidak dikenal.' };
+  }
+
+  const budgetInt = Math.floor(budget);
+  const capacity = Math.floor(budgetInt / 100);
+  const pinnedIds = new Set((pinned || []).map((x) => Number(x)).filter((x) => Number.isFinite(x)));
+
+  const filtered = filterGames(games, { mode, genres });
+  const scoredAll = scoreGames(filtered);
+  const pinnedGames = scoredAll.filter((g) => pinnedIds.has(Number(g.appid)));
+  const missingPinned = [...pinnedIds].filter((id) => !pinnedGames.some((g) => Number(g.appid) === id));
+  if (missingPinned.length > 0) {
+    const msg = mode === 'genre' && (!genres || genres.length === 0)
+      ? 'Pilih minimal satu genre.'
+      : 'Game wishlist terpilih tidak tersedia untuk mode/filter ini.';
+    return { budget: budgetInt, total: 0, remaining: budgetInt, percent_used: 0, items: [], message: msg, mode };
+  }
+
+  const pinnedTotal = pinnedGames.reduce((s, g) => s + g.final_price_idr, 0);
+  if (pinnedTotal > budgetInt) {
+    return { error: 'Total game wishlist melebihi budget.' };
+  }
+
+  const pinnedWeight = pinnedGames.reduce((s, g) => s + itemWeightRp100(g), 0);
+  const remainingCapacity = capacity - pinnedWeight;
+  const pool = scoredAll.filter((g) => !pinnedIds.has(Number(g.appid)) && g.final_price_idr <= budgetInt);
+  const pickedRest = remainingCapacity >= 0 ? pickBest(pool, remainingCapacity, mode) : [];
+
+  const picked = [...pinnedGames, ...pickedRest];
   const total = picked.reduce((s, g) => s + g.final_price_idr, 0);
   const safeTotal = Math.min(total, budgetInt);
   const remaining = budgetInt - safeTotal;
   const percent_used = budgetInt > 0 ? (safeTotal / budgetInt) * 100 : 0;
+
+  if (picked.length === 0) {
+    const msg = mode === 'genre' && (!genres || genres.length === 0)
+      ? 'Pilih minimal satu genre.'
+      : 'Tidak ada game yang muat dengan budget ini.';
+    return { budget: budgetInt, total: 0, remaining: budgetInt, percent_used: 0, items: [], message: msg, mode };
+  }
 
   return {
     budget: budgetInt,
@@ -177,8 +200,8 @@ export function buildCart(games, budgetIdr, { mode = 'value', genres = [] } = {}
       ...rest,
       score: Number((_scores.S).toFixed(2)),
       rating_score: Number((_scores.rating).toFixed(2)),
+      pinned: pinnedIds.has(Number(rest.appid)),
     })),
-    message: picked.length === 0 ? 'Tidak ada game yang muat dengan budget ini.' : undefined,
   };
 }
 

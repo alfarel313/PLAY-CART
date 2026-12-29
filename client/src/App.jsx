@@ -10,6 +10,22 @@ const fmtDate = (v) => {
   return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
+const WISHLIST_KEY = 'playcart_wishlist_v1';
+
+function loadWishlist() {
+  try {
+    const raw = localStorage.getItem(WISHLIST_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveWishlist(items) {
+  localStorage.setItem(WISHLIST_KEY, JSON.stringify(items));
+}
+
 const MODES = [
   { value: 'value', label: 'Value Mode' },
   { value: 'max_games', label: 'Maximum Games' },
@@ -41,17 +57,27 @@ export default function App() {
   const [dealGenre, setDealGenre] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
 
+  const [wishlist, setWishlist] = useState(() => loadWishlist());
+  const [catalog, setCatalog] = useState([]);
+  const [pinned, setPinned] = useState([]);
+
   useEffect(() => {
     fetch('/api/games')
       .then((r) => r.json())
       .then((d) => {
+        const list = d.games || [];
+        setCatalog(list);
         const set = new Set();
-        for (const g of d.games || []) for (const x of g.genres || []) set.add(x);
+        for (const g of list) for (const x of g.genres || []) set.add(x);
         setGenreOptions([...set].sort());
         if (d.last_updated) setLastUpdated(d.last_updated);
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    saveWishlist(wishlist);
+  }, [wishlist]);
 
   useEffect(() => {
     if (page !== 'deals') return;
@@ -99,7 +125,7 @@ export default function App() {
       const res = await fetch('/api/builder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ budget: num, mode, genres }),
+        body: JSON.stringify({ budget: num, mode, genres, pinned }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -118,6 +144,33 @@ export default function App() {
     setGenres((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
   }
 
+  function isWished(appid) {
+    return wishlist.some((w) => w.appid === appid);
+  }
+
+  function toggleWishlist(game) {
+    setWishlist((prev) => {
+      if (prev.some((w) => w.appid === game.appid)) return prev.filter((w) => w.appid !== game.appid);
+      return [...prev, {
+        appid: game.appid,
+        name: game.name,
+        saved_price: game.final_price_idr,
+        saved_at: new Date().toISOString(),
+      }];
+    });
+    setPinned((prev) => prev.filter((id) => id !== game.appid));
+  }
+
+  function togglePinned(appid) {
+    setPinned((prev) => (prev.includes(appid) ? prev.filter((x) => x !== appid) : [...prev, appid]));
+  }
+
+  function sendWishlistToBuilder() {
+    const ids = wishlist.map((w) => w.appid);
+    setPinned(ids);
+    setPage('builder');
+  }
+
   return (
     <div className="min-h-screen bg-bg text-text">
       <header className="border-b border-border bg-bg">
@@ -131,6 +184,7 @@ export default function App() {
           <nav className="flex gap-2">
             <Tab active={page === 'builder'} onClick={() => setPage('builder')}>Budget Builder</Tab>
             <Tab active={page === 'deals'} onClick={() => setPage('deals')}>Deals</Tab>
+            <Tab active={page === 'wishlist'} onClick={() => setPage('wishlist')}>Wishlist ({wishlist.length})</Tab>
           </nav>
         </div>
       </header>
@@ -204,6 +258,13 @@ export default function App() {
                 </div>
               )}
 
+              {pinned.length > 0 && (
+                <div className="mt-4 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted">
+                  Wishlist dipin di builder: <span className="text-text">{pinned.length} game</span>
+                  <button type="button" onClick={() => setPinned([])} className="ml-3 underline decoration-border hover:text-text">lepas pin</button>
+                </div>
+              )}
+
               {error && (
                 <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
                   {error}
@@ -226,14 +287,14 @@ export default function App() {
                 ) : (
                   <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {result.items.map((g) => (
-                      <GameCard key={g.appid} game={g} />
+                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} />
                     ))}
                   </div>
                 )}
               </section>
             )}
           </>
-        ) : (
+        ) : page === 'deals' ? (
           <section>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
@@ -271,7 +332,42 @@ export default function App() {
               </div>
             ) : (
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {deals.map((g) => <GameCard key={g.appid} game={g} />)}
+                {deals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} />)}
+              </div>
+            )}
+          </section>
+        ) : (
+          <section>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h1 className="text-2xl font-semibold text-text">Wishlist</h1>
+                <p className="mt-1 text-sm text-muted">Disimpan di browser ini. Harga sekarang dibanding harga saat disimpan.</p>
+              </div>
+              {wishlist.length > 0 && (
+                <button type="button" onClick={sendWishlistToBuilder} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-[#171A21] hover:brightness-110">
+                  Masukkan ke Budget Builder
+                </button>
+              )}
+            </div>
+
+            {wishlist.length === 0 ? (
+              <div className="mt-6 rounded-xl border border-border bg-surface px-5 py-8 text-center text-muted">
+                Wishlist kosong. Simpan game dari hasil builder atau Deals.
+              </div>
+            ) : (
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {wishlist.map((w) => {
+                  const g = catalog.find((x) => x.appid === w.appid);
+                  return (
+                    <WishlistCard
+                      key={w.appid}
+                      wish={w}
+                      game={g}
+                      onRemove={() => toggleWishlist({ appid: w.appid })}
+                      onBuildOne={() => { setPinned([w.appid]); setPage('builder'); }}
+                    />
+                  );
+                })}
               </div>
             )}
           </section>
@@ -304,7 +400,7 @@ function Stat({ label, value, accent }) {
   );
 }
 
-function GameCard({ game: g }) {
+function GameCard({ game: g, wished, onToggleWish }) {
   return (
     <article className="overflow-hidden rounded-xl border border-border bg-surface">
       <a href={g.steam_url} target="_blank" rel="noreferrer">
@@ -326,11 +422,50 @@ function GameCard({ game: g }) {
             </span>
           )}
         </div>
-        <div className="mt-3 flex items-center justify-between text-xs text-muted">
+        <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted">
           <span>Rating: {ratingPct(g)}%</span>
-          <a href={g.steam_url} target="_blank" rel="noreferrer" className="underline decoration-border hover:text-text">
-            Lihat di Steam
-          </a>
+          <div className="flex items-center gap-3">
+            {onToggleWish && (
+              <button type="button" onClick={() => onToggleWish(g)} className="underline decoration-border hover:text-text">
+                {wished ? 'Tersimpan' : 'Wishlist'}
+              </button>
+            )}
+            <a href={g.steam_url} target="_blank" rel="noreferrer" className="underline decoration-border hover:text-text">
+              Steam
+            </a>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function WishlistCard({ wish, game, onRemove, onBuildOne }) {
+  const current = game?.final_price_idr;
+  const saved = wish.saved_price;
+  const delta = typeof current === 'number' && typeof saved === 'number' ? current - saved : null;
+  return (
+    <article className="overflow-hidden rounded-xl border border-border bg-surface">
+      {game?.header_image && (
+        <a href={game.steam_url} target="_blank" rel="noreferrer">
+          <img src={game.header_image} alt={wish.name} className="h-40 w-full object-cover" loading="lazy" />
+        </a>
+      )}
+      <div className="p-4">
+        <h3 className="line-clamp-2 min-h-[2.75rem] font-semibold text-text">{game?.name || wish.name}</h3>
+        <div className="mt-1 text-xs text-muted">Disimpan: {fmtDate(wish.saved_at)}</div>
+        <div className="mt-3 space-y-1 text-sm">
+          <div className="text-muted">Harga saat disimpan: <span className="text-text">{fmtIdr(saved)}</span></div>
+          <div className="text-muted">Harga sekarang: <span className="text-text">{typeof current === 'number' ? fmtIdr(current) : 'Tidak tersedia'}</span></div>
+          <div className="text-muted">Perubahan:
+            <span className={delta === null ? ' text-muted' : delta < 0 ? ' text-accent' : delta > 0 ? ' text-red-300' : ' text-text'}>
+              {' '}{delta === null ? 'Tidak tersedia' : delta === 0 ? 'Tidak berubah' : `${delta < 0 ? 'Turun' : 'Naik'} ${fmtIdr(Math.abs(delta))}`}
+            </span>
+          </div>
+        </div>
+        <div className="mt-4 flex gap-3 text-xs">
+          <button type="button" onClick={onBuildOne} className="underline decoration-border text-muted hover:text-text">Masukkan ke Budget Builder</button>
+          <button type="button" onClick={onRemove} className="underline decoration-border text-muted hover:text-text">Hapus</button>
         </div>
       </div>
     </article>

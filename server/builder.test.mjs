@@ -162,3 +162,16 @@ test('unknown mode rejected', () => {
   const res = buildCart(modeGames, 50000, { mode: 'nope' });
   assert.equal(typeof res.error, 'string');
 });
+
+test('pinned games are included and budget respected', () => {
+  const res = buildCart(sampleGames, 25000, { mode: 'value', pinned: [1] }); // A=10000 pinned
+  assert.ok(res.items.some((g) => g.appid === 1));
+  assert.ok(res.total <= 25000);
+  const ids = res.items.map((g) => g.appid);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('pinned over budget returns error', () => {
+  const res = buildCart(sampleGames, 5000, { mode: 'value', pinned: [1] });
+  assert.equal(typeof res.error, 'string');
+});

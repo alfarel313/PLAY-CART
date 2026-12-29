@@ -46,12 +46,13 @@ app.post('/api/builder', async (req, res) => {
     const budget = req.body?.budget;
     const mode = req.body?.mode ?? 'value';
     const genres = Array.isArray(req.body?.genres) ? req.body.genres : [];
+    const pinned = Array.isArray(req.body?.pinned) ? req.body.pinned.map((x) => Number(x)).filter(Number.isFinite) : [];
     const budgetNum = Number(budget);
     if (!Number.isFinite(budgetNum) || budgetNum <= 0) {
       return res.status(400).json({ error: 'Budget harus angka lebih dari 0.' });
     }
     const games = await getCatalog();
-    const result = buildCart(games, budgetNum, { mode, genres });
+    const result = buildCart(games, budgetNum, { mode, genres, pinned });
     if (result.error) return res.status(400).json({ error: result.error });
     res.json({
       ...result,
