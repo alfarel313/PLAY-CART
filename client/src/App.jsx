@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const fmtIdr = (n) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
@@ -62,11 +62,18 @@ export default function App() {
   const [pinned, setPinned] = useState([]);
 
   const [favGenres, setFavGenres] = useState(() => {
-    try { const v = JSON.parse(localStorage.getItem('playcart_fav_genres_v1') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+    try {
+      const v = JSON.parse(localStorage.getItem('playcart_fav_genres_v1') || '[]');
+      return Array.isArray(v) && v.length > 0 ? v : ['Action'];
+    } catch {
+      return ['Action'];
+    }
   });
   const [recLoading, setRecLoading] = useState(false);
   const [recError, setRecError] = useState('');
   const [recs, setRecs] = useState(null);
+  const dealsRowRef = useRef(null);
+  const recReqId = useRef(0);
   const [compareIds, setCompareIds] = useState([]);
 
   const [steamProfile, setSteamProfile] = useState(() => localStorage.getItem('playcart_steam_profile_v1') || '');
@@ -105,6 +112,31 @@ export default function App() {
   useEffect(() => { localStorage.setItem('playcart_steam_profile_v1', steamProfile); }, [steamProfile]);
   useEffect(() => { localStorage.setItem('playcart_steam_id_v1', steamId); }, [steamId]);
   useEffect(() => { localStorage.setItem('playcart_owned_appids_v1', JSON.stringify(ownedAppIds)); }, [ownedAppIds]);
+
+  useEffect(() => {
+    const reqId = ++recReqId.current;
+    if (favGenres.length === 0) {
+      setRecs({ items: [], message: 'Pilih minimal satu genre favorit.' });
+      setRecError('');
+      setRecLoading(false);
+      return;
+    }
+    setRecLoading(true);
+    setRecError('');
+    fetch('/api/recommend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ favoriteGenres: favGenres, limit: 9, excludeAppIds: ownedAppIds }),
+    })
+      .then(async (r) => {
+        const d = await r.json();
+        if (!r.ok) throw new Error(d.error || 'Gagal memuat rekomendasi.');
+        return d;
+      })
+      .then((d) => { if (reqId === recReqId.current) setRecs(d); })
+      .catch((e) => { if (reqId === recReqId.current) setRecError(e.message || 'Gagal memuat rekomendasi.'); })
+      .finally(() => { if (reqId === recReqId.current) setRecLoading(false); });
+  }, [favGenres, ownedAppIds]);
 
   useEffect(() => {
     if (page !== 'deals') return;
@@ -210,27 +242,6 @@ export default function App() {
     });
   }
 
-  async function onRecommend(e) {
-    e.preventDefault();
-    setRecError('');
-    setRecs(null);
-    if (favGenres.length === 0) { setRecError('Pilih minimal satu genre favorit.'); return; }
-    setRecLoading(true);
-    try {
-      const res = await fetch('/api/recommend', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ favoriteGenres: favGenres, limit: 9, excludeAppIds: ownedAppIds }),
-      });
-      const data = await res.json();
-      if (!res.ok) { setRecError(data.error || 'Terjadi kesalahan.'); return; }
-      setRecs(data);
-    } catch {
-      setRecError('Gagal menghubungi server. Coba lagi.');
-    } finally {
-      setRecLoading(false);
-    }
-  }
 
   async function onSyncSteam(e) {
     e.preventDefault();
@@ -266,6 +277,13 @@ export default function App() {
     setOwnedAppIds([]);
     setSteamInfo('');
     setSteamError('');
+  }
+
+  function scrollDeals(dir) {
+    const el = dealsRowRef.current;
+    if (!el) return;
+    const amount = Math.max(280, Math.floor(el.clientWidth * 0.8));
+    el.scrollBy({ left: dir * amount, behavior: 'smooth' });
   }
 
   const searchQ = search.trim().toLowerCase();
@@ -380,27 +398,26 @@ export default function App() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-semibold text-text">Ringkasan Diskon</h2>
-                  <p className="mt-1 text-sm text-muted">Diskon terbesar saat ini. Geser untuk lihat lainnya.</p>
+                  <p className="mt-1 text-sm text-muted">Diskon terbesar saat ini.</p>
                 </div>
                 <button type="button" onClick={() => setPage('deals')} className="text-sm text-muted underline decoration-border hover:text-text">Lihat semua</button>
               </div>
-              <div className="mt-4 -mx-1 flex gap-4 overflow-x-auto px-1 pb-2 snap-x snap-mandatory">
-                {trending.map((g) => (
-                  <div key={g.appid} className="w-64 shrink-0 snap-start sm:w-72">
-                    <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
-                  </div>
-                ))}
+              <div className="mt-4 flex items-center gap-3">
+                <button type="button" onClick={() => scrollDeals(-1)} aria-label="Geser kiri" className="shrink-0 self-center rounded-full border border-border bg-bg p-3 text-muted hover:text-text">←</button>
+                <div ref={dealsRowRef} className="no-scrollbar -mx-1 flex min-w-0 flex-1 gap-4 overflow-x-auto scroll-smooth px-1 pb-1 snap-x snap-mandatory">
+                  {trending.map((g) => (
+                    <div key={g.appid} className="w-64 shrink-0 snap-start sm:w-72">
+                      <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                    </div>
+                  ))}
+                </div>
+                <button type="button" onClick={() => scrollDeals(1)} aria-label="Geser kanan" className="shrink-0 self-center rounded-full border border-border bg-bg p-3 text-muted hover:text-text">→</button>
               </div>
             </div>
 
             <div className="rounded-xl border border-border bg-surface p-5">
               <h2 className="text-xl font-semibold text-text">Rekomendasi Game</h2>
               <p className="mt-1 text-sm text-muted">Pilih genre favorit. Aku carikan 9 game diskon dengan harga paling murah dari genre itu (game yang sudah dimiliki dikecualikan).</p>
-              <form onSubmit={onRecommend} className="mt-4">
-                <button type="submit" disabled={recLoading} className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60">
-                  {recLoading ? 'Memuat...' : 'Cari Rekomendasi'}
-                </button>
-              </form>
               <div className="mt-4">
                 <div className="mb-2 text-sm text-muted">Genre favorit</div>
                 <div className="flex flex-wrap gap-2">
@@ -415,6 +432,7 @@ export default function App() {
                 </div>
               </div>
               {recError && <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{recError}</div>}
+              {recLoading && <div className="mt-4 text-sm text-muted">Memuat rekomendasi...</div>}
               {recs && (
                 <div className="mt-5">
                   {recs.items.length === 0 ? (

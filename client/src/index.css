@@ -8,3 +8,11 @@ body {
   color: #F1F5F9;
   font-family: Inter, Manrope, ui-sans-serif, system-ui, sans-serif;
 }
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
