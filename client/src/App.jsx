@@ -64,7 +64,6 @@ export default function App() {
   const [favGenres, setFavGenres] = useState(() => {
     try { const v = JSON.parse(localStorage.getItem('playcart_fav_genres_v1') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
   });
-  const [recBudget, setRecBudget] = useState('360000');
   const [recLoading, setRecLoading] = useState(false);
   const [recError, setRecError] = useState('');
   const [recs, setRecs] = useState(null);
@@ -215,15 +214,13 @@ export default function App() {
     e.preventDefault();
     setRecError('');
     setRecs(null);
-    const num = Number(String(recBudget).replace(/[^0-9-]/g, ''));
-    if (!Number.isFinite(num) || num <= 0) { setRecError('Budget harus angka lebih dari 0.'); return; }
     if (favGenres.length === 0) { setRecError('Pilih minimal satu genre favorit.'); return; }
     setRecLoading(true);
     try {
       const res = await fetch('/api/recommend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ budget: num, favoriteGenres: favGenres, limit: 6, excludeAppIds: ownedAppIds }),
+        body: JSON.stringify({ favoriteGenres: favGenres, limit: 9, excludeAppIds: ownedAppIds }),
       });
       const data = await res.json();
       if (!res.ok) { setRecError(data.error || 'Terjadi kesalahan.'); return; }
@@ -285,7 +282,7 @@ export default function App() {
   const trending = [...catalog]
     .filter((g) => g.discount_percent > 0)
     .sort((a, b) => (b.discount_percent - a.discount_percent) || ((b.total_reviews || 0) - (a.total_reviews || 0)))
-    .slice(0, 4);
+    .slice(0, 8);
   const topDeal = trending[0] || catalog[0];
 
   return (
@@ -383,23 +380,23 @@ export default function App() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-semibold text-text">Ringkasan Diskon</h2>
-                  <p className="mt-1 text-sm text-muted">Diskon terbesar saat ini.</p>
+                  <p className="mt-1 text-sm text-muted">Diskon terbesar saat ini. Geser untuk lihat lainnya.</p>
                 </div>
                 <button type="button" onClick={() => setPage('deals')} className="text-sm text-muted underline decoration-border hover:text-text">Lihat semua</button>
               </div>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {trending.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />)}
+              <div className="mt-4 -mx-1 flex gap-4 overflow-x-auto px-1 pb-2 snap-x snap-mandatory">
+                {trending.map((g) => (
+                  <div key={g.appid} className="w-64 shrink-0 snap-start sm:w-72">
+                    <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                  </div>
+                ))}
               </div>
             </div>
 
             <div className="rounded-xl border border-border bg-surface p-5">
               <h2 className="text-xl font-semibold text-text">Rekomendasi Game</h2>
-              <p className="mt-1 text-sm text-muted">Pilih genre favorit dan budget. Game yang sudah dimiliki (My Library) otomatis dikecualikan.</p>
-              <form onSubmit={onRecommend} className="mt-4 grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
-                <label>
-                  <span className="mb-1 block text-sm text-muted">Budget (IDR)</span>
-                  <input inputMode="numeric" value={recBudget} onChange={(e) => setRecBudget(e.target.value)} className="w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-text outline-none focus:border-accent" placeholder="contoh: 360000" />
-                </label>
+              <p className="mt-1 text-sm text-muted">Pilih genre favorit. Aku carikan 9 game diskon dengan harga paling murah dari genre itu (game yang sudah dimiliki dikecualikan).</p>
+              <form onSubmit={onRecommend} className="mt-4">
                 <button type="submit" disabled={recLoading} className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60">
                   {recLoading ? 'Memuat...' : 'Cari Rekomendasi'}
                 </button>

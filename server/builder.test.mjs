@@ -179,9 +179,9 @@ test('pinned over budget returns error', () => {
 
 test('recommend follows favorite genres and budget, gives reason', () => {
   const games = [
-    { appid: 1, name: 'RPG A', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 100000, discount_percent: 0, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
-    { appid: 2, name: 'Action B', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 100000, discount_percent: 0, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['Action'] },
-    { appid: 3, name: 'RPG Mahal', type: 'game', is_free: false, final_price_idr: 500000, price_idr: 500000, discount_percent: 0, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
+    { appid: 1, name: 'RPG A', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 200000, discount_percent: 50, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
+    { appid: 2, name: 'Action B', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 200000, discount_percent: 50, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['Action'] },
+    { appid: 3, name: 'RPG Mahal', type: 'game', is_free: false, final_price_idr: 500000, price_idr: 600000, discount_percent: 17, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
   ];
   const res = recommendGames(games, { budget: 150000, favoriteGenres: ['RPG'] });
   assert.equal(res.error, undefined);
@@ -189,15 +189,17 @@ test('recommend follows favorite genres and budget, gives reason', () => {
   assert.ok(res.items[0].reason.includes('RPG'));
 });
 
-test('recommend rejects missing budget/genre', () => {
-  assert.equal(typeof recommendGames(sampleGames, { budget: 0, favoriteGenres: ['Action'] }).error, 'string');
+test('recommend rejects missing genre but allows no budget (genre-only)', () => {
+  const res = recommendGames(sampleGames, { favoriteGenres: ['Action'] });
+  assert.equal(res.error, undefined);
+  assert.ok(Array.isArray(res.items));
   assert.equal(typeof recommendGames(sampleGames, { budget: 100000, favoriteGenres: [] }).error, 'string');
 });
 
 test('recommend excludes owned appids', () => {
   const games = [
-    { appid: 1, name: 'RPG A', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 100000, discount_percent: 0, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
-    { appid: 2, name: 'RPG B', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 100000, discount_percent: 0, total_positive: 800, total_negative: 200, total_reviews: 1000, genres: ['RPG'] },
+    { appid: 1, name: 'RPG A', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 200000, discount_percent: 50, total_positive: 900, total_negative: 100, total_reviews: 1000, genres: ['RPG'] },
+    { appid: 2, name: 'RPG B', type: 'game', is_free: false, final_price_idr: 100000, price_idr: 200000, discount_percent: 50, total_positive: 800, total_negative: 200, total_reviews: 1000, genres: ['RPG'] },
   ];
   const res = recommendGames(games, { budget: 150000, favoriteGenres: ['RPG'], excludeAppIds: [1] });
   assert.deepEqual(res.items.map((g) => g.appid), [2]);

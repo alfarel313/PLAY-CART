@@ -69,10 +69,10 @@ app.post('/api/recommend', async (req, res) => {
   try {
     const budget = Number(req.body?.budget);
     const favoriteGenres = Array.isArray(req.body?.favoriteGenres) ? req.body.favoriteGenres : [];
-    const limit = Number(req.body?.limit ?? 6);
+    const limit = Number(req.body?.limit ?? 9);
     const excludeAppIds = Array.isArray(req.body?.excludeAppIds) ? req.body.excludeAppIds : [];
     const games = await getCatalog();
-    const result = recommendGames(games, { budget, favoriteGenres, limit: Number.isFinite(limit) ? limit : 6, excludeAppIds });
+    const result = recommendGames(games, { budget, favoriteGenres, limit: Number.isFinite(limit) ? limit : 9, excludeAppIds });
     if (result.error) return res.status(400).json({ error: result.error });
     res.json(result);
   } catch (e) {
