@@ -42,6 +42,7 @@ const SORTS = [
 
 export default function App() {
   const [page, setPage] = useState('home');
+  const [lastPage, setLastPage] = useState('home');
   const [budget, setBudget] = useState('360000');
   const [mode, setMode] = useState('value');
   const [genres, setGenres] = useState([]);
@@ -60,6 +61,10 @@ export default function App() {
   const [wishlist, setWishlist] = useState(() => loadWishlist());
   const [catalog, setCatalog] = useState([]);
   const [pinned, setPinned] = useState([]);
+  const [cartIds, setCartIds] = useState(() => {
+    try { const v = JSON.parse(localStorage.getItem('playcart_cart_v1') || '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+  });
+  const [cartQuery, setCartQuery] = useState('');
 
   const [favGenres, setFavGenres] = useState(() => {
     try {
@@ -104,6 +109,10 @@ export default function App() {
   useEffect(() => {
     saveWishlist(wishlist);
   }, [wishlist]);
+
+  useEffect(() => {
+    localStorage.setItem('playcart_cart_v1', JSON.stringify(cartIds));
+  }, [cartIds]);
 
   useEffect(() => {
     localStorage.setItem('playcart_fav_genres_v1', JSON.stringify(favGenres));
@@ -220,6 +229,20 @@ export default function App() {
     setPinned((prev) => prev.filter((id) => id !== game.appid));
   }
 
+  function addCartToWishlist() {
+    const toAdd = cartItems.filter((g) => !wishlist.some((w) => w.appid === g.appid));
+    if (toAdd.length === 0) return;
+    setWishlist((prev) => ([
+      ...prev,
+      ...toAdd.map((g) => ({
+        appid: g.appid,
+        name: g.name,
+        saved_price: g.final_price_idr,
+        saved_at: new Date().toISOString(),
+      })),
+    ]));
+  }
+
   function togglePinned(appid) {
     setPinned((prev) => (prev.includes(appid) ? prev.filter((x) => x !== appid) : [...prev, appid]));
   }
@@ -240,6 +263,14 @@ export default function App() {
       if (prev.length >= 4) return prev; // max 4
       return [...prev, appid];
     });
+  }
+
+  function toggleCart(appid) {
+    setCartIds((prev) => (prev.includes(appid) ? prev.filter((x) => x !== appid) : [...prev, appid]));
+  }
+
+  function clearCart() {
+    setCartIds([]);
   }
 
 
@@ -291,6 +322,16 @@ export default function App() {
     ? catalog.filter((g) => String(g.name || '').toLowerCase().includes(searchQ)).slice(0, 8)
     : [];
 
+  const cartItems = cartIds.map((id) => catalog.find((g) => g.appid === id)).filter(Boolean);
+  const cartTotal = cartItems.reduce((s, g) => s + Number(g.final_price_idr || 0), 0);
+  const budgetNumForCart = Number(String(budget).replace(/[^0-9-]/g, ''));
+  const cartBudget = Number.isFinite(budgetNumForCart) && budgetNumForCart > 0 ? budgetNumForCart : null;
+  const cartRemaining = cartBudget == null ? null : cartBudget - cartTotal;
+  const cartCatalog = (cartQuery.trim()
+    ? catalog.filter((g) => String(g.name || '').toLowerCase().includes(cartQuery.trim().toLowerCase()))
+    : [...catalog].sort((a, b) => (b.discount_percent - a.discount_percent) || (a.final_price_idr - b.final_price_idr))
+  ).slice(0, 12);
+
   const ownedSet = new Set((ownedAppIds || []).map(Number));
   const ownedInCatalog = catalog
     .filter((g) => ownedSet.has(Number(g.appid)))
@@ -326,8 +367,8 @@ export default function App() {
         <div className="hidden px-5 py-4 text-sm text-muted md:block">Steam Indonesia · IDR</div>
       </aside>
 
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <main className="min-w-0 flex-1 px-4 pb-6 md:px-8">
+        <div className="sticky top-0 z-30 -mx-4 mb-6 flex flex-col gap-3 border-b border-border bg-bg/95 px-4 py-4 backdrop-blur sm:flex-row sm:items-center sm:justify-between md:-mx-8 md:px-8">
           <div className="relative w-full sm:max-w-md">
             <input
               value={search}
@@ -360,7 +401,14 @@ export default function App() {
               </div>
             )}
           </div>
-          <div className="text-xs text-muted">Steam Indonesia · IDR</div>
+          <div className="flex items-center gap-3">
+            <div className="hidden text-xs text-muted sm:block">Steam Indonesia · IDR</div>
+            <button type="button" onClick={() => { setLastPage(page === 'cart' ? lastPage : page); setPage('cart'); }} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${page === 'cart' ? 'border-accent bg-accent text-[#171A21]' : 'border-border bg-surface text-muted hover:text-text'}`}>
+              <span className={page === 'cart' ? 'text-[#171A21]' : 'text-muted'}><IconCart /></span>
+              <span>Cart</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${page === 'cart' ? 'bg-[#171A21]/15 text-[#171A21]' : 'bg-bg text-text'}`}>{cartItems.length}</span>
+            </button>
+          </div>
         </div>
 
         {page === 'home' ? (
@@ -407,7 +455,7 @@ export default function App() {
                 <div ref={dealsRowRef} className="no-scrollbar -mx-1 flex min-w-0 flex-1 gap-4 overflow-x-auto scroll-smooth px-1 pb-1 snap-x snap-mandatory">
                   {trending.map((g) => (
                     <div key={g.appid} className="w-64 shrink-0 snap-start sm:w-72">
-                      <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                      <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />
                     </div>
                   ))}
                 </div>
@@ -441,7 +489,7 @@ export default function App() {
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       {recs.items.map((g) => (
                         <div key={g.appid} className="space-y-2">
-                          <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                          <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />
                           <div className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-muted"><span className="text-text">Alasan:</span> {g.reason}</div>
                         </div>
                       ))}
@@ -535,8 +583,9 @@ export default function App() {
 
             {result && (
               <section className="mt-6">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <Stat label="Total" value={fmtIdr(result.total)} accent />
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <Stat label="Game masuk budget" value={String(result.items.length)} accent />
+                  <Stat label="Total" value={fmtIdr(result.total)} />
                   <Stat label="Sisa budget" value={fmtIdr(result.remaining)} />
                   <Stat label="Terpakai" value={`${Number(result.percent_used).toFixed(2)}%`} />
                 </div>
@@ -548,12 +597,13 @@ export default function App() {
                 ) : (
                   <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {result.items.map((g) => (
-                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />
                     ))}
                   </div>
                 )}
               </section>
             )}
+
           </>
         ) : page === 'deals' ? (
           <section>
@@ -593,7 +643,7 @@ export default function App() {
               </div>
             ) : (
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {deals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />)}
+                {deals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />)}
               </div>
             )}
           </section>
@@ -634,6 +684,41 @@ export default function App() {
           </section>
         ) : page === 'compare' ? (
           <ComparePage catalog={catalog} compareIds={compareIds} onToggleCompare={toggleCompare} onClear={() => setCompareIds([])} />
+        ) : page === 'cart' ? (
+          <section>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <button type="button" onClick={() => setPage(lastPage || 'home')} className="mb-3 text-sm text-muted underline decoration-border hover:text-text">← Kembali</button>
+                <h1 className="text-2xl font-semibold text-text">Cart</h1>
+                <p className="mt-1 text-sm text-muted">Racik game pilihanmu sendiri. Cart ini tersimpan di browser.</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={addCartToWishlist} disabled={cartItems.length === 0} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60">
+                  Masukkan semua ke Wishlist
+                </button>
+                {cartItems.length > 0 && (
+                  <button type="button" onClick={clearCart} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted hover:text-text">Kosongkan cart</button>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+              <Stat label="Game di cart" value={String(cartItems.length)} accent />
+              <Stat label="Total cart" value={fmtIdr(cartTotal)} />
+            </div>
+
+            {cartItems.length === 0 ? (
+              <div className="mt-6 rounded-xl border border-border bg-surface px-5 py-8 text-center text-muted">
+                Cart kosong. Tambahkan game dari Builder, Deals, atau Rekomendasi pakai tombol <span className="text-text">+ Cart</span>.
+              </div>
+            ) : (
+              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {cartItems.map((g) => (
+                  <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />
+                ))}
+              </div>
+            )}
+          </section>
         ) : (
           <section>
             <h1 className="text-2xl font-semibold text-text">My Library (opsional)</h1>
@@ -685,7 +770,7 @@ export default function App() {
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {ownedInCatalog.map((g) => (
                     <div key={g.appid} className="space-y-2">
-                      <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} />
+                      <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />
                       <div className="rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent">Dimiliki di Steam · dikecualikan dari Rekomendasi</div>
                     </div>
                   ))}
@@ -763,7 +848,7 @@ function Stat({ label, value, accent }) {
   );
 }
 
-function GameCard({ game: g, wished, onToggleWish, compared, onToggleCompare }) {
+function GameCard({ game: g, wished, onToggleWish, compared, onToggleCompare, inCart, onToggleCart }) {
   return (
     <article className="overflow-hidden rounded-xl border border-border bg-surface">
       <a href={g.steam_url} target="_blank" rel="noreferrer">
@@ -796,6 +881,11 @@ function GameCard({ game: g, wished, onToggleWish, compared, onToggleCompare }) 
             {onToggleCompare && (
               <button type="button" onClick={() => onToggleCompare(g.appid)} className="underline decoration-border hover:text-text">
                 {compared ? 'Di Compare' : 'Compare'}
+              </button>
+            )}
+            {onToggleCart && (
+              <button type="button" onClick={() => onToggleCart(g.appid)} className={`underline decoration-border hover:text-text ${inCart ? 'text-accent' : ''}`}>
+                {inCart ? 'Di Cart' : '+ Cart'}
               </button>
             )}
             <a href={g.steam_url} target="_blank" rel="noreferrer" className="underline decoration-border hover:text-text">
