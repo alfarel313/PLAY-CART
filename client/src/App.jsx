@@ -40,6 +40,64 @@ const SORTS = [
   { value: 'rating', label: 'Rating tertinggi' },
 ];
 
+const STEAM_EVENTS = [
+  {
+    name: 'Steam Winter Sale 2026',
+    start: '2026-12-18',
+    end: '2027-01-05',
+    note: 'Sumber resmi Steam sale page.',
+    image: 'https://shared.fastly.steamstatic.com/store_item_assets/steam/clusters/seasonalsales/abee02b9e86b7bfe8b48db81/c4bc9c971cac6f5daf955d52ff687a3a2bb2a5e5/share_image_english.jpg?t=1797545956',
+    url: 'https://store.steampowered.com/',
+  },
+  {
+    name: 'Steam Next Fest: June 2027',
+    start: '2027-06-14',
+    end: '2027-06-21',
+    note: 'Tanggal resmi dari Steamworks Upcoming Events.',
+    image: null,
+    url: 'https://partner.steamgames.com/doc/marketing/upcoming_events',
+  },
+  {
+    name: 'Steam Spring Sale 2027',
+    start: null,
+    end: null,
+    note: 'Tanggal belum diumumkan resmi Steam (cek Steamworks).',
+    image: null,
+    url: 'https://partner.steamgames.com/doc/marketing/upcoming_events',
+  },
+  {
+    name: 'Steam Summer Sale 2027',
+    start: null,
+    end: null,
+    note: 'Tanggal belum diumumkan resmi Steam (cek Steamworks).',
+    image: null,
+    url: 'https://partner.steamgames.com/doc/marketing/upcoming_events',
+  },
+];
+
+function eventStatus(start, end, now = new Date()) {
+  if (!start || !end) return 'upcoming';
+  const s = new Date(`${start}T00:00:00`);
+  const e = new Date(`${end}T23:59:59`);
+  if (now >= s && now <= e) return 'active';
+  if (now < s) return 'upcoming';
+  return 'ended';
+}
+
+function fmtDateOnly(v) {
+  if (!v) return 'TBA';
+  const d = new Date(`${v}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return v;
+  return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function daysUntil(v, now = new Date()) {
+  if (!v) return null;
+  const d = new Date(`${v}T00:00:00`);
+  const ms = d.setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0);
+  return Math.round(ms / 86400000);
+}
+
 export default function App() {
   const [page, setPage] = useState('home');
   const [lastPage, setLastPage] = useState('home');
@@ -51,6 +109,8 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState(null);
+  const [excludeIds, setExcludeIds] = useState([]);
+  const [lockedIds, setLockedIds] = useState([]);
 
   const [deals, setDeals] = useState([]);
   const [dealsLoading, setDealsLoading] = useState(false);
@@ -178,8 +238,12 @@ export default function App() {
 
   async function onBuild(e) {
     e.preventDefault();
+    setLockedIds([]);
+    await buildWith({ pinnedIds: pinned, exclude: [], locked: [] });
+  }
+
+  async function buildWith({ pinnedIds = pinned, exclude = [], locked = lockedIds } = {}) {
     setError('');
-    setResult(null);
     const num = Number(String(budget).replace(/[^0-9-]/g, ''));
     if (!Number.isFinite(num) || num <= 0) {
       setError('Budget harus angka lebih dari 0.');
@@ -194,7 +258,7 @@ export default function App() {
       const res = await fetch('/api/builder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ budget: num, mode, genres, pinned }),
+        body: JSON.stringify({ budget: num, mode, genres, pinned: [...new Set([...pinnedIds, ...locked])], exclude }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -202,6 +266,9 @@ export default function App() {
         return;
       }
       setResult(data);
+      setPinned(pinnedIds);
+      setExcludeIds(exclude);
+      setLockedIds(locked);
     } catch {
       setError('Gagal menghubungi server. Coba lagi.');
     } finally {
@@ -248,9 +315,19 @@ export default function App() {
     setPinned((prev) => (prev.includes(appid) ? prev.filter((x) => x !== appid) : [...prev, appid]));
   }
 
+  async function swapGame(appid) {
+    if (!result) return;
+    const keep = result.items.map((g) => g.appid).filter((id) => id !== appid);
+    const nextPinned = pinned.filter((x) => x !== appid);
+    const nextExclude = [...new Set([...excludeIds, appid])];
+    await buildWith({ pinnedIds: nextPinned, exclude: nextExclude, locked: keep });
+  }
+
   function sendWishlistToBuilder() {
     const ids = wishlist.map((w) => w.appid);
     setPinned(ids);
+    setExcludeIds([]);
+    setLockedIds([]);
     setPage('builder');
   }
 
@@ -375,6 +452,7 @@ export default function App() {
           <Tab active={page === 'home'} onClick={() => setPage('home')} icon={<IconHome />} collapsed={!sidebarOpen}>Home</Tab>
           <Tab active={page === 'builder'} onClick={() => setPage('builder')} icon={<IconCart />} collapsed={!sidebarOpen}>Budget Builder</Tab>
           <Tab active={page === 'deals'} onClick={() => setPage('deals')} icon={<IconTag />} collapsed={!sidebarOpen}>Deals</Tab>
+          <Tab active={page === 'events'} onClick={() => setPage('events')} icon={<IconCalendar />} collapsed={!sidebarOpen}>Event</Tab>
           <Tab active={page === 'wishlist'} onClick={() => setPage('wishlist')} icon={<IconHeart />} collapsed={!sidebarOpen}>Wishlist ({wishlist.length})</Tab>
           <Tab active={page === 'compare'} onClick={() => setPage('compare')} icon={<IconCompare />} collapsed={!sidebarOpen}>Compare ({compareIds.length})</Tab>
           <Tab active={page === 'library'} onClick={() => setPage('library')} icon={<IconUser />} collapsed={!sidebarOpen}>My Library</Tab>
@@ -420,10 +498,10 @@ export default function App() {
           </div>
           <div className="flex items-center gap-3">
             <div className="hidden text-xs text-muted sm:block">Steam Indonesia · IDR</div>
-            <button type="button" onClick={() => { setLastPage(page === 'cart' ? lastPage : page); setPage('cart'); }} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${page === 'cart' ? 'border-accent bg-accent text-[#171A21]' : 'border-border bg-surface text-muted hover:text-text'}`}>
-              <span className={page === 'cart' ? 'text-[#171A21]' : 'text-muted'}><IconCart /></span>
+            <button type="button" onClick={() => { setLastPage(page === 'cart' ? lastPage : page); setPage('cart'); }} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${page === 'cart' ? 'border-accent bg-accent text-[#171A21]' : 'border-accent/60 bg-surface text-accent hover:bg-accent/10'}`}>
+              <span className={page === 'cart' ? 'text-[#171A21]' : 'text-accent'}><IconCart /></span>
               <span>Cart</span>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${page === 'cart' ? 'bg-[#171A21]/15 text-[#171A21]' : 'bg-bg text-text'}`}>{cartItems.length}</span>
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${page === 'cart' ? 'bg-[#171A21]/15 text-[#171A21]' : 'bg-accent/15 text-accent'}`}>{cartItems.length}</span>
             </button>
           </div>
         </div>
@@ -584,10 +662,13 @@ export default function App() {
                 </div>
               )}
 
-              {pinned.length > 0 && (
+              {(pinned.length > 0 || excludeIds.length > 0) && (
                 <div className="mt-4 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted">
-                  Wishlist dipin di builder: <span className="text-text">{pinned.length} game</span>
-                  <button type="button" onClick={() => setPinned([])} className="ml-3 underline decoration-border hover:text-text">lepas pin</button>
+                  {pinned.length > 0 && <>Wishlist dipin: <span className="text-text">{pinned.length} game</span></>}
+                  {pinned.length > 0 && excludeIds.length > 0 && <span className="mx-2">·</span>}
+                  {excludeIds.length > 0 && <>Dikecualikan: <span className="text-text">{excludeIds.length} game</span></>}
+                  {pinned.length > 0 && <button type="button" onClick={() => setPinned([])} className="ml-3 underline decoration-border hover:text-text">lepas pin</button>}
+                  {excludeIds.length > 0 && <button type="button" onClick={() => { setExcludeIds([]); setLockedIds([]); if (result) void buildWith({ pinnedIds: pinned, exclude: [], locked: [] }); }} className="ml-3 underline decoration-border hover:text-text">reset pengecualian</button>}
                 </div>
               )}
 
@@ -614,7 +695,7 @@ export default function App() {
                 ) : (
                   <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {result.items.map((g) => (
-                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />
+                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} onSwap={swapGame} swapping={loading} />
                     ))}
                   </div>
                 )}
@@ -699,6 +780,8 @@ export default function App() {
               </div>
             )}
           </section>
+        ) : page === 'events' ? (
+          <EventsPage />
         ) : page === 'compare' ? (
           <ComparePage catalog={catalog} compareIds={compareIds} onToggleCompare={toggleCompare} onClear={() => setCompareIds([])} />
         ) : page === 'cart' ? (
@@ -706,7 +789,7 @@ export default function App() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <button type="button" onClick={() => setPage(lastPage || 'home')} className="mb-3 text-sm text-muted underline decoration-border hover:text-text">← Kembali</button>
-                <h1 className="text-2xl font-semibold text-text">Cart</h1>
+                <h1 className="text-2xl font-semibold text-accent">Cart</h1>
                 <p className="mt-1 text-sm text-muted">Racik game pilihanmu sendiri. Cart ini tersimpan di browser.</p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -856,6 +939,9 @@ function IconHome() {
 function IconUser() {
   return <IconBase><path d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" strokeWidth="1.6" /><path d="M5 19.5c0-3 3-5 7-5s7 2 7 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></IconBase>;
 }
+function IconCalendar() {
+  return <IconBase><rect x="3.5" y="5" width="17" height="15.5" rx="2" stroke="currentColor" strokeWidth="1.6" /><path d="M8 3.5V7M16 3.5V7M3.5 9.5h17" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></IconBase>;
+}
 function IconMenu({ open, small }) {
   const size = small ? 16 : 20;
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">{open ? <path d="M15 6 9 12l6 6M5 6v12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /> : <path d="M9 6l6 6-6 6M19 6v12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />}</svg>;
@@ -870,7 +956,7 @@ function Stat({ label, value, accent }) {
   );
 }
 
-function GameCard({ game: g, wished, onToggleWish, compared, onToggleCompare, inCart, onToggleCart }) {
+function GameCard({ game: g, wished, onToggleWish, compared, onToggleCompare, inCart, onToggleCart, onSwap, swapping }) {
   return (
     <article className="overflow-hidden rounded-xl border border-border bg-surface">
       <a href={g.steam_url} target="_blank" rel="noreferrer">
@@ -908,6 +994,11 @@ function GameCard({ game: g, wished, onToggleWish, compared, onToggleCompare, in
             {onToggleCart && (
               <button type="button" onClick={() => onToggleCart(g.appid)} className={`underline decoration-border hover:text-text ${inCart ? 'text-accent' : ''}`}>
                 {inCart ? 'Di Cart' : '+ Cart'}
+              </button>
+            )}
+            {onSwap && (
+              <button type="button" onClick={() => onSwap(g.appid)} disabled={swapping} className="underline decoration-border hover:text-text disabled:opacity-60">
+                Ganti game
               </button>
             )}
             <a href={g.steam_url} target="_blank" rel="noreferrer" className="underline decoration-border hover:text-text">
@@ -949,6 +1040,91 @@ function WishlistCard({ wish, game, onRemove, onBuildOne }) {
         </div>
       </div>
     </article>
+  );
+}
+
+function EventsPage() {
+  const now = new Date();
+  const items = STEAM_EVENTS.map((e) => ({ ...e, status: eventStatus(e.start, e.end, now) }))
+    .filter((e) => e.status !== 'ended')
+    .sort((a, b) => {
+      const ta = a.start ? new Date(`${a.start}T00:00:00`).getTime() : Number.MAX_SAFE_INTEGER;
+      const tb = b.start ? new Date(`${b.start}T00:00:00`).getTime() : Number.MAX_SAFE_INTEGER;
+      return ta - tb;
+    });
+  const active = items.filter((e) => e.status === 'active');
+  const upcoming = items.filter((e) => e.status === 'upcoming');
+
+  return (
+    <section className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold text-text">Event Steam</h1>
+        <p className="mt-1 text-sm text-muted">Jadwal sale & event Steam yang sedang berjalan dan yang akan datang. Tanggal &quot;perkiraan&quot; bisa bergeser; cek pengumuman resmi Steam.</p>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Stat label="Sedang berjalan" value={String(active.length)} accent />
+        <Stat label="Akan datang" value={String(upcoming.length)} />
+      </div>
+
+      {active.length > 0 && (
+        <div className="rounded-xl border border-border bg-surface p-5">
+          <h2 className="text-xl font-semibold text-text">Sedang berlangsung</h2>
+          <div className="mt-4 space-y-3">
+            {active.map((e) => <EventCard key={`${e.name}-${e.start}`} event={e} />)}
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-xl border border-border bg-surface p-5">
+        <h2 className="text-xl font-semibold text-text">Akan datang</h2>
+        {upcoming.length === 0 ? (
+          <div className="mt-4 rounded-lg border border-border bg-bg px-4 py-6 text-center text-sm text-muted">Belum ada event berikutnya di daftar.</div>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {upcoming.map((e) => <EventCard key={`${e.name}-${e.start}`} event={e} />)}
+          </div>
+        )}
+        <a href="https://steamdb.info/sales/history/" target="_blank" rel="noreferrer" className="mt-4 inline-block text-sm text-muted underline decoration-border hover:text-text">Lihat riwayat & kalender lengkap di SteamDB</a>
+      </div>
+    </section>
+  );
+}
+
+function EventCard({ event: e }) {
+  const active = e.status === 'active';
+  const days = daysUntil(e.start);
+  let countdown = '';
+  if (active) countdown = 'Sedang berjalan';
+  else if (days === 0) countdown = 'Mulai hari ini';
+  else if (days === 1) countdown = 'Mulai besok';
+  else if (days > 1) countdown = `Mulai ${days} hari lagi`;
+  else if (days == null) countdown = 'Tanggal TBA';
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-border bg-bg">
+      {e.image && (
+        <a href={e.url || e.image} target="_blank" rel="noreferrer">
+          <img src={e.image} alt={e.name} className="h-44 w-full object-cover" loading="lazy" />
+        </a>
+      )}
+      <div className="px-4 py-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold text-text">{e.name}</h3>
+              <span className={`rounded px-2 py-0.5 text-xs font-semibold ${active ? 'bg-accent text-[#171A21]' : 'border border-border bg-surface text-muted'}`}>
+                {active ? 'Live' : 'Upcoming'}
+              </span>
+            </div>
+            <div className="mt-1 text-sm text-muted">{fmtDateOnly(e.start)} – {fmtDateOnly(e.end)}</div>
+            {e.note && <div className="mt-1 text-xs text-muted">{e.note}</div>}
+            {e.url && <a href={e.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-muted underline decoration-border hover:text-text">Sumber Steam</a>}
+          </div>
+          <div className={`text-sm font-medium ${active ? 'text-accent' : 'text-text'}`}>{countdown}</div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1014,7 +1190,7 @@ function ComparePage({ catalog, compareIds, onToggleCompare, onClear }) {
                   <th key={g.appid} className="px-4 py-3 text-left align-top">
                     <div className="font-semibold text-text">{g.name}</div>
                     <div className="mt-1 text-xs text-muted">{(g.genres || []).slice(0, 2).join(' · ') || '—'}</div>
-                    <button type="button" onClick={() => onToggleCompare(g.appid)} className="mt-2 text-xs text-muted underline decoration-border hover:text-text">hapus</button>
+                    <button type="button" onClick={() => onToggleCompare(g.appid)} className="mt-2 text-xs text-red-400 underline decoration-red-400/50 hover:text-red-300">hapus</button>
                   </th>
                 ))}
               </tr>

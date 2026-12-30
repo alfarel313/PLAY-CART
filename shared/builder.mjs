@@ -142,7 +142,7 @@ function pickBest(scored, capacity, mode) {
   return picked;
 }
 
-export function buildCart(games, budgetIdr, { mode = 'value', genres = [], pinned = [] } = {}) {
+export function buildCart(games, budgetIdr, { mode = 'value', genres = [], pinned = [], exclude = [] } = {}) {
   const budget = Number(budgetIdr);
   if (!Number.isFinite(budget) || budget <= 0) {
     return { error: 'Budget harus angka lebih dari 0.' };
@@ -155,9 +155,10 @@ export function buildCart(games, budgetIdr, { mode = 'value', genres = [], pinne
   const budgetInt = Math.floor(budget);
   const capacity = Math.floor(budgetInt / 100);
   const pinnedIds = new Set((pinned || []).map((x) => Number(x)).filter((x) => Number.isFinite(x)));
+  const excludeIds = new Set((exclude || []).map((x) => Number(x)).filter((x) => Number.isFinite(x) && !pinnedIds.has(Number(x))));
 
   const filtered = filterGames(games, { mode, genres });
-  const scoredAll = scoreGames(filtered);
+  const scoredAll = scoreGames(filtered).filter((g) => !excludeIds.has(Number(g.appid)));
   const pinnedGames = scoredAll.filter((g) => pinnedIds.has(Number(g.appid)));
   const missingPinned = [...pinnedIds].filter((id) => !pinnedGames.some((g) => Number(g.appid) === id));
   if (missingPinned.length > 0) {
