@@ -43,6 +43,7 @@ const SORTS = [
 export default function App() {
   const [page, setPage] = useState('home');
   const [lastPage, setLastPage] = useState('home');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [budget, setBudget] = useState('360000');
   const [mode, setMode] = useState('value');
   const [genres, setGenres] = useState([]);
@@ -346,25 +347,41 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-bg text-text md:flex">
-      <aside className="border-b border-border bg-bg md:sticky md:top-0 md:flex md:h-screen md:w-72 md:shrink-0 md:flex-col md:border-b-0 md:border-r">
-        <div className="px-5 py-6">
-          <div className="text-3xl font-bold tracking-wide text-text">
-            <span className="text-accent">PLAY</span> CART
+      <aside className={`border-b border-border bg-bg transition-[width] duration-300 ease-in-out md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:overflow-hidden md:border-b-0 md:border-r ${sidebarOpen ? 'md:w-72' : 'md:w-20'}`}>
+        <div className={`px-4 py-5 ${sidebarOpen ? '' : 'md:px-3'}`}>
+          <div className={`flex items-center ${sidebarOpen ? 'justify-between' : 'justify-center'}`}>
+            <div className="flex items-center gap-3 overflow-hidden">
+              <LogoMark />
+              <div className={`whitespace-nowrap transition-all duration-300 ${sidebarOpen ? 'max-w-[180px] opacity-100 translate-x-0' : 'max-w-0 opacity-0 -translate-x-2'}`}>
+                <div className="text-2xl font-bold tracking-wide text-text">
+                  <span className="text-accent">PLAY</span> CART
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen((v) => !v)}
+              aria-label={sidebarOpen ? 'Tutup sidebar' : 'Buka sidebar'}
+              className={`hidden shrink-0 rounded-md border border-border bg-surface p-1.5 text-muted transition-colors hover:text-text md:inline-flex ${sidebarOpen ? '' : 'md:ml-0'}`}
+            >
+              <IconMenu open={sidebarOpen} small />
+            </button>
           </div>
-          <div className="mt-3 flex items-center gap-3 text-base text-muted">
-            <LogoMark />
-            <span>Find Your Games. Fit Your Budget.</span>
+          <div className={`mt-3 overflow-hidden text-sm text-muted transition-all duration-300 ${sidebarOpen ? 'max-h-10 opacity-100' : 'max-h-0 opacity-0'}`}>
+            <span className="whitespace-nowrap">Find Your Games. Fit Your Budget.</span>
           </div>
         </div>
-        <nav className="flex gap-2 overflow-x-auto px-4 pb-4 md:flex-1 md:flex-col md:overflow-visible md:px-3">
-          <Tab active={page === 'home'} onClick={() => setPage('home')} icon={<IconHome />}>Home</Tab>
-          <Tab active={page === 'builder'} onClick={() => setPage('builder')} icon={<IconCart />}>Budget Builder</Tab>
-          <Tab active={page === 'deals'} onClick={() => setPage('deals')} icon={<IconTag />}>Deals</Tab>
-          <Tab active={page === 'wishlist'} onClick={() => setPage('wishlist')} icon={<IconHeart />}>Wishlist ({wishlist.length})</Tab>
-          <Tab active={page === 'compare'} onClick={() => setPage('compare')} icon={<IconCompare />}>Compare ({compareIds.length})</Tab>
-          <Tab active={page === 'library'} onClick={() => setPage('library')} icon={<IconUser />}>My Library</Tab>
+        <nav className={`flex gap-2 overflow-x-auto px-4 pb-4 md:flex-1 md:flex-col md:overflow-visible ${sidebarOpen ? 'md:px-3' : 'md:px-2'}`}>
+          <Tab active={page === 'home'} onClick={() => setPage('home')} icon={<IconHome />} collapsed={!sidebarOpen}>Home</Tab>
+          <Tab active={page === 'builder'} onClick={() => setPage('builder')} icon={<IconCart />} collapsed={!sidebarOpen}>Budget Builder</Tab>
+          <Tab active={page === 'deals'} onClick={() => setPage('deals')} icon={<IconTag />} collapsed={!sidebarOpen}>Deals</Tab>
+          <Tab active={page === 'wishlist'} onClick={() => setPage('wishlist')} icon={<IconHeart />} collapsed={!sidebarOpen}>Wishlist ({wishlist.length})</Tab>
+          <Tab active={page === 'compare'} onClick={() => setPage('compare')} icon={<IconCompare />} collapsed={!sidebarOpen}>Compare ({compareIds.length})</Tab>
+          <Tab active={page === 'library'} onClick={() => setPage('library')} icon={<IconUser />} collapsed={!sidebarOpen}>My Library</Tab>
         </nav>
-        <div className="hidden px-5 py-4 text-sm text-muted md:block">Steam Indonesia · IDR</div>
+        <div className={`hidden overflow-hidden px-5 py-4 text-sm text-muted transition-all duration-300 md:block ${sidebarOpen ? 'max-h-16 opacity-100' : 'max-h-0 opacity-0 py-0'}`}>
+          <span className="whitespace-nowrap">Steam Indonesia · IDR</span>
+        </div>
       </aside>
 
       <main className="min-w-0 flex-1 px-4 pb-6 md:px-8">
@@ -788,17 +805,18 @@ export default function App() {
   );
 }
 
-function Tab({ active, onClick, icon, children }) {
+function Tab({ active, onClick, icon, children, collapsed }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-3 text-left text-base font-medium md:w-full ${
+      title={collapsed ? String(children) : undefined}
+      className={`flex shrink-0 items-center gap-3 overflow-hidden rounded-lg px-3 py-3 text-left text-base font-medium transition-all duration-300 md:w-full ${collapsed ? 'md:justify-center md:px-0' : ''} ${
         active ? 'bg-accent text-[#171A21]' : 'border border-border bg-surface text-muted hover:text-text md:border-transparent md:bg-transparent'
       }`}
     >
       <span className={active ? 'text-[#171A21]' : 'text-muted'}>{icon}</span>
-      <span>{children}</span>
+      <span className={`whitespace-nowrap transition-all duration-300 ${collapsed ? 'max-w-0 opacity-0 md:hidden' : 'max-w-[180px] opacity-100'}`}>{children}</span>
     </button>
   );
 }
@@ -837,6 +855,10 @@ function IconHome() {
 }
 function IconUser() {
   return <IconBase><path d="M12 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" strokeWidth="1.6" /><path d="M5 19.5c0-3 3-5 7-5s7 2 7 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></IconBase>;
+}
+function IconMenu({ open, small }) {
+  const size = small ? 16 : 20;
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">{open ? <path d="M15 6 9 12l6 6M5 6v12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /> : <path d="M9 6l6 6-6 6M19 6v12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />}</svg>;
 }
 
 function Stat({ label, value, accent }) {
