@@ -842,14 +842,40 @@ function WishlistCard({ wish, game, onRemove, onBuildOne }) {
 
 function ComparePage({ catalog, compareIds, onToggleCompare, onClear }) {
   const games = compareIds.map((id) => catalog.find((g) => g.appid === id)).filter(Boolean);
+  const lowestNowIds = new Set(
+    games
+      .filter((g) => g.lowest_final_price_idr != null && Number(g.final_price_idr) <= Number(g.lowest_final_price_idr))
+      .map((g) => g.appid)
+  );
+  const cheapestCurrent = games.length > 0 ? Math.min(...games.map((g) => Number(g.final_price_idr))) : null;
+
   const rows = [
-    { label: 'Harga', render: (g) => fmtIdr(g.final_price_idr) },
+    {
+      label: 'Harga diskon sekarang',
+      render: (g) => (
+        <div>
+          <div className={`font-semibold ${Number(g.final_price_idr) === cheapestCurrent ? 'text-accent' : 'text-text'}`}>
+            {fmtIdr(g.final_price_idr)}
+          </div>
+          {Number(g.final_price_idr) === cheapestCurrent && <div className="mt-1 text-xs text-accent">Termurah di perbandingan ini</div>}
+        </div>
+      ),
+    },
+    {
+      label: 'Harga diskon terendah',
+      render: (g) => g.lowest_final_price_idr != null ? fmtIdr(g.lowest_final_price_idr) : 'Belum ada data riwayat',
+    },
+    {
+      label: 'Status',
+      render: (g) => {
+        if (g.lowest_final_price_idr == null) return <span className="text-muted">Belum ada data riwayat</span>;
+        if (lowestNowIds.has(g.appid)) return <span className="font-medium text-accent">Sedang di harga terendah</span>;
+        const diff = Number(g.final_price_idr) - Number(g.lowest_final_price_idr);
+        return <span className="text-muted">Naik {fmtIdr(diff)} dari terendah</span>;
+      },
+    },
+    { label: 'Diskon sekarang', render: (g) => g.discount_percent ? `-${g.discount_percent}%` : '0%' },
     { label: 'Harga normal', render: (g) => g.price_idr != null ? fmtIdr(g.price_idr) : 'Tidak tersedia' },
-    { label: 'Diskon', render: (g) => g.discount_percent ? `-${g.discount_percent}%` : '0%' },
-    { label: 'Rating', render: (g) => `${ratingPct(g)}%` },
-    { label: 'Genre', render: (g) => (g.genres || []).join(', ') || 'Tidak tersedia' },
-    { label: 'Jumlah review', render: (g) => g.total_reviews ? Number(g.total_reviews).toLocaleString('id-ID') : 'Tidak tersedia' },
-    { label: 'Playtime', render: () => 'Tidak tersedia' },
   ];
 
   return (
@@ -857,7 +883,7 @@ function ComparePage({ catalog, compareIds, onToggleCompare, onClear }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-text">Compare</h1>
-          <p className="mt-1 text-sm text-muted">Bandingkan 2–4 game. Pilih dari Builder/Deals/Rekomendasi (tombol Compare).</p>
+          <p className="mt-1 text-sm text-muted">Bandingkan harga diskon sekarang vs harga diskon terendah untuk 2–4 game pilihan.</p>
         </div>
         {games.length > 0 && <button type="button" onClick={onClear} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted hover:text-text">Kosongkan</button>}
       </div>
@@ -875,7 +901,8 @@ function ComparePage({ catalog, compareIds, onToggleCompare, onClear }) {
                 {games.map((g) => (
                   <th key={g.appid} className="px-4 py-3 text-left align-top">
                     <div className="font-semibold text-text">{g.name}</div>
-                    <button type="button" onClick={() => onToggleCompare(g.appid)} className="mt-1 text-xs text-muted underline decoration-border hover:text-text">hapus</button>
+                    <div className="mt-1 text-xs text-muted">{(g.genres || []).slice(0, 2).join(' · ') || '—'}</div>
+                    <button type="button" onClick={() => onToggleCompare(g.appid)} className="mt-2 text-xs text-muted underline decoration-border hover:text-text">hapus</button>
                   </th>
                 ))}
               </tr>
@@ -883,8 +910,8 @@ function ComparePage({ catalog, compareIds, onToggleCompare, onClear }) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.label} className="border-b border-border last:border-0">
-                  <td className="px-4 py-3 text-muted">{row.label}</td>
-                  {games.map((g) => <td key={g.appid} className="px-4 py-3 text-text">{row.render(g)}</td>)}
+                  <td className="px-4 py-3 font-medium text-muted">{row.label}</td>
+                  {games.map((g) => <td key={g.appid} className="px-4 py-3 align-top text-text">{row.render(g)}</td>)}
                 </tr>
               ))}
             </tbody>
