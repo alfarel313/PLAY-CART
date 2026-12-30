@@ -141,6 +141,7 @@ export default function App() {
   const dealsRowRef = useRef(null);
   const recReqId = useRef(0);
   const [compareIds, setCompareIds] = useState([]);
+  const [eventFocus, setEventFocus] = useState('Steam Winter Sale 2026');
 
   const [steamProfile, setSteamProfile] = useState(() => localStorage.getItem('playcart_steam_profile_v1') || '');
   const [steamId, setSteamId] = useState(() => localStorage.getItem('playcart_steam_id_v1') || '');
@@ -416,11 +417,12 @@ export default function App() {
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   const ownedMissingCount = Math.max(0, ownedSet.size - ownedInCatalog.length);
 
-  const trending = [...catalog]
+  const saleGames = [...catalog]
     .filter((g) => g.discount_percent > 0)
-    .sort((a, b) => (b.discount_percent - a.discount_percent) || ((b.total_reviews || 0) - (a.total_reviews || 0)))
-    .slice(0, 8);
+    .sort((a, b) => (b.discount_percent - a.discount_percent) || (a.final_price_idr - b.final_price_idr) || ((b.total_reviews || 0) - (a.total_reviews || 0)));
+  const trending = saleGames.slice(0, 8);
   const topDeal = trending[0] || catalog[0];
+  const activeSaleEvent = STEAM_EVENTS.map((e) => ({ ...e, status: eventStatus(e.start, e.end) })).find((e) => e.status === 'active' && /sale/i.test(e.name)) || null;
 
   return (
     <div className="min-h-screen bg-bg text-text md:flex">
@@ -529,6 +531,20 @@ export default function App() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {activeSaleEvent && (
+              <button type="button" onClick={() => { setEventFocus(activeSaleEvent.name); setPage('events'); }} className="flex w-full items-center justify-between gap-4 rounded-xl border border-accent/40 bg-accent/10 p-4 text-left hover:bg-accent/15">
+                <div className="flex items-center gap-4">
+                  {activeSaleEvent.image && <img src={activeSaleEvent.image} alt={activeSaleEvent.name} className="hidden h-16 w-28 rounded-lg object-cover sm:block" loading="lazy" />}
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-accent">Event sedang berlangsung</div>
+                    <div className="mt-1 text-lg font-semibold text-text">{activeSaleEvent.name}</div>
+                    <div className="mt-1 text-sm text-muted">Lihat semua game diskon Winter Sale.</div>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-[#171A21]">Lihat event</span>
+              </button>
             )}
 
             <div className="grid gap-3 sm:grid-cols-3">
@@ -781,7 +797,7 @@ export default function App() {
             )}
           </section>
         ) : page === 'events' ? (
-          <EventsPage />
+          <EventsPage saleGames={saleGames} eventFocus={eventFocus} onToggleWish={toggleWishlist} isWished={isWished} onToggleCompare={toggleCompare} compareIds={compareIds} onToggleCart={toggleCart} cartIds={cartIds} />
         ) : page === 'compare' ? (
           <ComparePage catalog={catalog} compareIds={compareIds} onToggleCompare={toggleCompare} onClear={() => setCompareIds([])} />
         ) : page === 'cart' ? (
@@ -1043,7 +1059,7 @@ function WishlistCard({ wish, game, onRemove, onBuildOne }) {
   );
 }
 
-function EventsPage() {
+function EventsPage({ saleGames, eventFocus, onToggleWish, isWished, onToggleCompare, compareIds, onToggleCart, cartIds }) {
   const now = new Date();
   const items = STEAM_EVENTS.map((e) => ({ ...e, status: eventStatus(e.start, e.end, now) }))
     .filter((e) => e.status !== 'ended')
@@ -1054,12 +1070,14 @@ function EventsPage() {
     });
   const active = items.filter((e) => e.status === 'active');
   const upcoming = items.filter((e) => e.status === 'upcoming');
+  const focus = active.find((e) => e.name === eventFocus) || active[0] || null;
+  const showSaleGames = Boolean(focus && /winter sale/i.test(focus.name));
 
   return (
     <section className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-text">Event Steam</h1>
-        <p className="mt-1 text-sm text-muted">Jadwal sale & event Steam yang sedang berjalan dan yang akan datang. Tanggal &quot;perkiraan&quot; bisa bergeser; cek pengumuman resmi Steam.</p>
+        <p className="mt-1 text-sm text-muted">Jadwal sale & event Steam yang sedang berjalan dan yang akan datang.</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -1073,6 +1091,24 @@ function EventsPage() {
           <div className="mt-4 space-y-3">
             {active.map((e) => <EventCard key={`${e.name}-${e.start}`} event={e} />)}
           </div>
+        </div>
+      )}
+
+      {showSaleGames && (
+        <div className="rounded-xl border border-border bg-surface p-5">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold text-text">Game diskon {focus.name}</h2>
+              <p className="mt-1 text-sm text-muted">Semua game diskon di katalog PlayCart saat ini ({saleGames.length} game).</p>
+            </div>
+          </div>
+          {saleGames.length === 0 ? (
+            <div className="mt-4 rounded-lg border border-border bg-bg px-4 py-6 text-center text-sm text-muted">Belum ada game diskon di katalog.</div>
+          ) : (
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {saleGames.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={onToggleWish} compared={compareIds.includes(g.appid)} onToggleCompare={onToggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={onToggleCart} />)}
+            </div>
+          )}
         </div>
       )}
 
