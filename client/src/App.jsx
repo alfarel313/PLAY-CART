@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 const fmtIdr = (n) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
@@ -117,6 +117,7 @@ export default function App() {
   const [dealsError, setDealsError] = useState('');
   const [dealSort, setDealSort] = useState('discount');
   const [dealGenre, setDealGenre] = useState('');
+  const [dealEvent, setDealEvent] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
 
   const [wishlist, setWishlist] = useState(() => loadWishlist());
@@ -209,8 +210,19 @@ export default function App() {
       .finally(() => { if (reqId === recReqId.current) setRecLoading(false); });
   }, [favGenres, ownedAppIds]);
 
+  const saleGames = useMemo(() => [...catalog]
+    .filter((g) => g.discount_percent > 0)
+    .sort((a, b) => (b.discount_percent - a.discount_percent) || (a.final_price_idr - b.final_price_idr) || ((b.total_reviews || 0) - (a.total_reviews || 0))), [catalog]);
+  const activeSaleEvent = STEAM_EVENTS.map((e) => ({ ...e, status: eventStatus(e.start, e.end) })).find((e) => e.status === 'active' && /sale/i.test(e.name)) || null;
+
   useEffect(() => {
     if (page !== 'deals') return;
+    if (dealEvent) {
+      setDealsLoading(false);
+      setDealsError('');
+      setDeals(saleGames);
+      return;
+    }
     let alive = true;
     setDealsLoading(true);
     setDealsError('');
@@ -235,7 +247,7 @@ export default function App() {
         if (alive) setDealsLoading(false);
       });
     return () => { alive = false; };
-  }, [page, dealSort, dealGenre]);
+  }, [page, dealSort, dealGenre, dealEvent, saleGames]);
 
   async function onBuild(e) {
     e.preventDefault();
@@ -417,12 +429,8 @@ export default function App() {
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   const ownedMissingCount = Math.max(0, ownedSet.size - ownedInCatalog.length);
 
-  const saleGames = [...catalog]
-    .filter((g) => g.discount_percent > 0)
-    .sort((a, b) => (b.discount_percent - a.discount_percent) || (a.final_price_idr - b.final_price_idr) || ((b.total_reviews || 0) - (a.total_reviews || 0)));
   const trending = saleGames.slice(0, 8);
   const topDeal = trending[0] || catalog[0];
-  const activeSaleEvent = STEAM_EVENTS.map((e) => ({ ...e, status: eventStatus(e.start, e.end) })).find((e) => e.status === 'active' && /sale/i.test(e.name)) || null;
 
   return (
     <div className="min-h-screen bg-bg text-text md:flex">
@@ -726,7 +734,7 @@ export default function App() {
                 <h1 className="text-2xl font-semibold text-text">Deals</h1>
                 <p className="mt-1 text-sm text-muted">Game diskon Steam (IDR). Update harga terakhir: {fmtDate(lastUpdated)}</p>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <label>
                   <span className="mb-1 block text-sm text-muted">Urutkan</span>
                   <select value={dealSort} onChange={(e) => setDealSort(e.target.value)} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent">
@@ -738,6 +746,13 @@ export default function App() {
                   <select value={dealGenre} onChange={(e) => setDealGenre(e.target.value)} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent">
                     <option value="">Semua genre</option>
                     {genreOptions.map((g) => <option key={g} value={g}>{g}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span className="mb-1 block text-sm text-muted">Event</span>
+                  <select value={dealEvent} onChange={(e) => setDealEvent(e.target.value)} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent">
+                    <option value="">Semua diskon</option>
+                    {activeSaleEvent && <option value={activeSaleEvent.name}>{activeSaleEvent.name} (semua diskon)</option>}
                   </select>
                 </label>
               </div>
@@ -797,7 +812,7 @@ export default function App() {
             )}
           </section>
         ) : page === 'events' ? (
-          <EventsPage saleGames={saleGames} eventFocus={eventFocus} onToggleWish={toggleWishlist} isWished={isWished} onToggleCompare={toggleCompare} compareIds={compareIds} onToggleCart={toggleCart} cartIds={cartIds} />
+          <EventsPage saleGames={saleGames} eventFocus={eventFocus} onToggleWish={toggleWishlist} isWished={isWished} onToggleCompare={toggleCompare} compareIds={compareIds} onToggleCart={toggleCart} cartIds={cartIds} onSeeAllDeals={(name) => { setDealEvent(name); setDealSort('discount'); setPage('deals'); }} />
         ) : page === 'compare' ? (
           <ComparePage catalog={catalog} compareIds={compareIds} onToggleCompare={toggleCompare} onClear={() => setCompareIds([])} />
         ) : page === 'cart' ? (
@@ -1059,7 +1074,7 @@ function WishlistCard({ wish, game, onRemove, onBuildOne }) {
   );
 }
 
-function EventsPage({ saleGames, eventFocus, onToggleWish, isWished, onToggleCompare, compareIds, onToggleCart, cartIds }) {
+function EventsPage({ saleGames, eventFocus, onToggleWish, isWished, onToggleCompare, compareIds, onToggleCart, cartIds, onSeeAllDeals }) {
   const now = new Date();
   const items = STEAM_EVENTS.map((e) => ({ ...e, status: eventStatus(e.start, e.end, now) }))
     .filter((e) => e.status !== 'ended')
@@ -1072,6 +1087,11 @@ function EventsPage({ saleGames, eventFocus, onToggleWish, isWished, onToggleCom
   const upcoming = items.filter((e) => e.status === 'upcoming');
   const focus = active.find((e) => e.name === eventFocus) || active[0] || null;
   const showSaleGames = Boolean(focus && /winter sale/i.test(focus.name));
+  const specialDeals = (() => {
+    const greats = saleGames.filter((g) => g.discount_percent >= 50 && (g.total_reviews || 0) >= 500 && ratingPct(g) >= 80);
+    const picked = greats.length >= 6 ? greats : saleGames.filter((g) => g.discount_percent >= 50);
+    return (picked.length > 0 ? picked : saleGames).slice(0, 12);
+  })();
 
   return (
     <section className="space-y-6">
@@ -1096,17 +1116,18 @@ function EventsPage({ saleGames, eventFocus, onToggleWish, isWished, onToggleCom
 
       {showSaleGames && (
         <div className="rounded-xl border border-border bg-surface p-5">
-          <div className="flex items-end justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h2 className="text-xl font-semibold text-text">Game diskon {focus.name}</h2>
-              <p className="mt-1 text-sm text-muted">Semua game diskon di katalog PlayCart saat ini ({saleGames.length} game).</p>
+              <div className="text-xs font-semibold uppercase tracking-wide text-accent">Especially deep discounts</div>
+              <h2 className="mt-1 text-xl font-semibold text-text">All-Time Greats · {focus.name}</h2>
             </div>
+            <button type="button" onClick={() => onSeeAllDeals(focus.name)} className="rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted hover:text-text">Lihat semua game diskon event</button>
           </div>
-          {saleGames.length === 0 ? (
+          {specialDeals.length === 0 ? (
             <div className="mt-4 rounded-lg border border-border bg-bg px-4 py-6 text-center text-sm text-muted">Belum ada game diskon di katalog.</div>
           ) : (
             <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {saleGames.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={onToggleWish} compared={compareIds.includes(g.appid)} onToggleCompare={onToggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={onToggleCart} />)}
+              {specialDeals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={onToggleWish} compared={compareIds.includes(g.appid)} onToggleCompare={onToggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={onToggleCart} />)}
             </div>
           )}
         </div>
