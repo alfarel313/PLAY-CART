@@ -3,14 +3,28 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 const fmtIdr = (n) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n);
 
-const fmtDate = (v) => {
-  if (!v) return 'Belum ada data';
+const fmtDate = (v, lang = 'id') => {
+  if (!v) return lang === 'en' ? 'No data yet' : 'Belum ada data';
   const d = new Date(v);
-  if (Number.isNaN(d.getTime())) return 'Belum ada data';
-  return d.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+  if (Number.isNaN(d.getTime())) return lang === 'en' ? 'No data yet' : 'Belum ada data';
+  return d.toLocaleString(lang === 'en' ? 'en-US' : 'id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 };
 
 const WISHLIST_KEY = 'playcart_wishlist_v1';
+const SETTINGS_KEY = 'playcart_settings_v1';
+const DEFAULT_SETTINGS = { lang: 'id', currency: 'IDR' };
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    const lang = parsed?.lang === 'en' ? 'en' : 'id';
+    const currency = 'IDR';
+    return { lang, currency };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
 
 function loadWishlist() {
   try {
@@ -27,17 +41,17 @@ function saveWishlist(items) {
 }
 
 const MODES = [
-  { value: 'value', label: 'Value Mode' },
-  { value: 'max_games', label: 'Maximum Games' },
-  { value: 'highest_rated', label: 'Highest Rated' },
-  { value: 'genre', label: 'Genre Mode' },
-  { value: 'coop', label: 'Co-op Mode' },
+  { value: 'value', label: { id: 'Value Mode', en: 'Value Mode' } },
+  { value: 'max_games', label: { id: 'Maximum Games', en: 'Maximum Games' } },
+  { value: 'highest_rated', label: { id: 'Highest Rated', en: 'Highest Rated' } },
+  { value: 'genre', label: { id: 'Genre Mode', en: 'Genre Mode' } },
+  { value: 'coop', label: { id: 'Co-op Mode', en: 'Co-op Mode' } },
 ];
 
 const SORTS = [
-  { value: 'discount', label: 'Diskon terbesar' },
-  { value: 'price', label: 'Harga termurah' },
-  { value: 'rating', label: 'Rating tertinggi' },
+  { value: 'discount', label: { id: 'Diskon terbesar', en: 'Biggest discount' } },
+  { value: 'price', label: { id: 'Harga termurah', en: 'Lowest price' } },
+  { value: 'rating', label: { id: 'Rating tertinggi', en: 'Highest rating' } },
 ];
 
 const STEAM_EVENTS = [
@@ -84,11 +98,11 @@ function eventStatus(start, end, now = new Date()) {
   return 'ended';
 }
 
-function fmtDateOnly(v) {
+function fmtDateOnly(v, lang = 'id') {
   if (!v) return 'TBA';
   const d = new Date(`${v}T00:00:00`);
   if (Number.isNaN(d.getTime())) return v;
-  return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  return d.toLocaleDateString(lang === 'en' ? 'en-US' : 'id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function daysUntil(v, now = new Date()) {
@@ -143,6 +157,9 @@ export default function App() {
   const recReqId = useRef(0);
   const [compareIds, setCompareIds] = useState([]);
   const [eventFocus, setEventFocus] = useState('Steam Winter Sale 2026');
+  const [settings, setSettings] = useState(() => loadSettings());
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const tr = (id, en) => (settings.lang === 'en' ? en : id);
 
   const [steamProfile, setSteamProfile] = useState(() => localStorage.getItem('playcart_steam_profile_v1') || '');
   const [steamId, setSteamId] = useState(() => localStorage.getItem('playcart_steam_id_v1') || '');
@@ -184,11 +201,40 @@ export default function App() {
   useEffect(() => { localStorage.setItem('playcart_steam_profile_v1', steamProfile); }, [steamProfile]);
   useEffect(() => { localStorage.setItem('playcart_steam_id_v1', steamId); }, [steamId]);
   useEffect(() => { localStorage.setItem('playcart_owned_appids_v1', JSON.stringify(ownedAppIds)); }, [ownedAppIds]);
+  useEffect(() => { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }, [settings]);
+
+  function updateSetting(key, value) {
+    setSettings((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function resetLocalData() {
+    const ok = window.confirm(settings.lang === 'en'
+      ? 'Reset local data? Wishlist, cart, preferences, Steam sync, and settings will be cleared in this browser.'
+      : 'Reset data lokal? Wishlist, cart, preferensi, sinkron Steam, dan pengaturan di browser ini akan dihapus.');
+    if (!ok) return;
+    for (const k of [WISHLIST_KEY, SETTINGS_KEY, 'playcart_cart_v1', 'playcart_fav_genres_v1', 'playcart_steam_profile_v1', 'playcart_steam_id_v1', 'playcart_owned_appids_v1']) {
+      localStorage.removeItem(k);
+    }
+    setWishlist([]);
+    setCartIds([]);
+    setFavGenres(['Action']);
+    setSteamProfile('');
+    setSteamId('');
+    setOwnedAppIds([]);
+    setSteamInfo('');
+    setSteamError('');
+    setCompareIds([]);
+    setPinned([]);
+    setExcludeIds([]);
+    setLockedIds([]);
+    setSettings({ ...DEFAULT_SETTINGS });
+    setSettingsOpen(false);
+  }
 
   useEffect(() => {
     const reqId = ++recReqId.current;
     if (favGenres.length === 0) {
-      setRecs({ items: [], message: 'Pilih minimal satu genre favorit.' });
+      setRecs({ items: [], message: tr('Pilih minimal satu genre favorit.', 'Select at least one favorite genre.') });
       setRecError('');
       setRecLoading(false);
       return;
@@ -202,13 +248,13 @@ export default function App() {
     })
       .then(async (r) => {
         const d = await r.json();
-        if (!r.ok) throw new Error(d.error || 'Gagal memuat rekomendasi.');
+        if (!r.ok) throw new Error(d.error || tr('Gagal memuat rekomendasi.', 'Failed to load recommendations.'));
         return d;
       })
       .then((d) => { if (reqId === recReqId.current) setRecs(d); })
-      .catch((e) => { if (reqId === recReqId.current) setRecError(e.message || 'Gagal memuat rekomendasi.'); })
+      .catch((e) => { if (reqId === recReqId.current) setRecError(e.message || tr('Gagal memuat rekomendasi.', 'Failed to load recommendations.')); })
       .finally(() => { if (reqId === recReqId.current) setRecLoading(false); });
-  }, [favGenres, ownedAppIds]);
+  }, [favGenres, ownedAppIds, settings.lang]);
 
   const saleGames = useMemo(() => [...catalog]
     .filter((g) => g.discount_percent > 0)
@@ -231,7 +277,7 @@ export default function App() {
     fetch(`/api/deals?${q.toString()}`)
       .then(async (r) => {
         const d = await r.json();
-        if (!r.ok) throw new Error(d.error || 'Gagal memuat deals.');
+        if (!r.ok) throw new Error(d.error || tr('Gagal memuat deals.', 'Failed to load deals.'));
         return d;
       })
       .then((d) => {
@@ -241,13 +287,13 @@ export default function App() {
       })
       .catch((e) => {
         if (!alive) return;
-        setDealsError(e.message || 'Gagal memuat deals.');
+        setDealsError(e.message || tr('Gagal memuat deals.', 'Failed to load deals.'));
       })
       .finally(() => {
         if (alive) setDealsLoading(false);
       });
     return () => { alive = false; };
-  }, [page, dealSort, dealGenre, dealEvent, saleGames]);
+  }, [page, dealSort, dealGenre, dealEvent, saleGames, settings.lang]);
 
   async function onBuild(e) {
     e.preventDefault();
@@ -259,11 +305,11 @@ export default function App() {
     setError('');
     const num = Number(String(budget).replace(/[^0-9-]/g, ''));
     if (!Number.isFinite(num) || num <= 0) {
-      setError('Budget harus angka lebih dari 0.');
+      setError(tr('Budget harus angka lebih dari 0.', 'Budget must be a number greater than 0.'));
       return;
     }
     if (mode === 'genre' && genres.length === 0) {
-      setError('Pilih minimal satu genre.');
+      setError(tr('Pilih minimal satu genre.', 'Select at least one genre.'));
       return;
     }
     setLoading(true);
@@ -275,7 +321,7 @@ export default function App() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Terjadi kesalahan.');
+        setError(data.error || tr('Terjadi kesalahan.', 'Something went wrong.'));
         return;
       }
       setResult(data);
@@ -283,7 +329,7 @@ export default function App() {
       setExcludeIds(exclude);
       setLockedIds(locked);
     } catch {
-      setError('Gagal menghubungi server. Coba lagi.');
+      setError(tr('Gagal menghubungi server. Coba lagi.', 'Failed to reach the server. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -369,7 +415,7 @@ export default function App() {
     e.preventDefault();
     setSteamError('');
     setSteamInfo('');
-    if (!steamProfile.trim()) { setSteamError('Masukkan URL profil / SteamID / vanity.'); return; }
+    if (!steamProfile.trim()) { setSteamError(tr('Masukkan URL profil / SteamID / vanity.', 'Enter a Steam profile URL / SteamID / vanity.')); return; }
     setSteamLoading(true);
     try {
       const res = await fetch('/api/steam/library', {
@@ -378,17 +424,17 @@ export default function App() {
         body: JSON.stringify({ profile: steamProfile.trim() }),
       });
       const data = await res.json();
-      if (!res.ok) { setSteamError(data.error || 'Gagal sinkron Steam.'); return; }
+      if (!res.ok) { setSteamError(data.error || tr('Gagal sinkron Steam.', 'Failed to sync Steam.')); return; }
       setSteamId(String(data.steamid || ''));
       setOwnedAppIds(Array.isArray(data.appids) ? data.appids : []);
       const n = Array.isArray(data.appids) ? data.appids.length : 0;
       if (data.private_hint && n === 0) {
-        setSteamInfo('Profil/library tampak privat atau kosong. Buka: Steam > Edit Profile > Privacy Settings > My profile: Public, Game details: Public (uncheck "Always keep my total playtime private"). Lalu sync lagi.');
+        setSteamInfo(tr('Profil/library tampak privat atau kosong. Buka: Steam > Edit Profile > Privacy Settings > My profile: Public, Game details: Public (uncheck "Always keep my total playtime private"). Lalu sync lagi.', 'Profile/library appears private or empty. Go to Steam > Edit Profile > Privacy Settings > My profile: Public, Game details: Public (uncheck "Always keep my total playtime private"). Then sync again.'));
       } else {
-        setSteamInfo(`Sinkron berhasil. SteamID ${data.steamid}. Game dimiliki terbaca: ${n}. Rekomendasi akan mengecualikan game ini.`);
+        setSteamInfo(tr(`Sinkron berhasil. SteamID ${data.steamid}. Game dimiliki terbaca: ${n}. Rekomendasi akan mengecualikan game ini.`, `Sync successful. SteamID ${data.steamid}. Owned games detected: ${n}. Recommendations will exclude these games.`));
       }
     } catch {
-      setSteamError('Gagal menghubungi server. Coba lagi.');
+      setSteamError(tr('Gagal menghubungi server. Coba lagi.', 'Failed to reach the server. Please try again.'));
     } finally {
       setSteamLoading(false);
     }
@@ -479,8 +525,8 @@ export default function App() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 pl-9 text-sm text-text outline-none placeholder:text-muted focus:border-accent"
-              placeholder="Cari game..."
-              aria-label="Cari game"
+              placeholder={tr('Cari game...', 'Search games...')}
+              aria-label={tr('Cari game', 'Search games')}
             />
             <svg className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.6" />
@@ -489,7 +535,7 @@ export default function App() {
             {searchQ && (
               <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-lg border border-border bg-surface shadow-lg">
                 {searchResults.length === 0 ? (
-                  <div className="px-3 py-2 text-sm text-muted">Game tidak ditemukan.</div>
+                  <div className="px-3 py-2 text-sm text-muted">{tr('Game tidak ditemukan.', 'No games found.')}</div>
                 ) : (
                   searchResults.map((g) => (
                     <button
@@ -506,13 +552,100 @@ export default function App() {
               </div>
             )}
           </div>
-          <div className="flex items-center gap-3">
-            <div className="hidden text-xs text-muted sm:block">Steam Indonesia · IDR</div>
+          <div className="relative flex items-center gap-3">
+            <div className="hidden text-xs text-muted sm:block">Steam Indonesia · {settings.currency}</div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((v) => !v)}
+              aria-label={settings.lang === 'en' ? 'Settings' : 'Pengaturan'}
+              aria-expanded={settingsOpen}
+              className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${settingsOpen ? 'border-accent bg-accent text-[#171A21]' : 'border-border bg-surface text-muted hover:text-text'}`}
+            >
+              <span className={settingsOpen ? 'text-[#171A21]' : 'text-muted'}><IconGear /></span>
+              <span className="hidden sm:inline">{settings.lang === 'en' ? 'Settings' : 'Pengaturan'}</span>
+            </button>
             <button type="button" onClick={() => { setLastPage(page === 'cart' ? lastPage : page); setPage('cart'); }} className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${page === 'cart' ? 'border-accent bg-accent text-[#171A21]' : 'border-accent/60 bg-surface text-accent hover:bg-accent/10'}`}>
               <span className={page === 'cart' ? 'text-[#171A21]' : 'text-accent'}><IconCart /></span>
               <span>Cart</span>
               <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${page === 'cart' ? 'bg-[#171A21]/15 text-[#171A21]' : 'bg-accent/15 text-accent'}`}>{cartItems.length}</span>
             </button>
+
+            {settingsOpen && (
+              <div className="absolute right-0 top-full z-30 mt-2 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface p-4 shadow-xl">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-text">{settings.lang === 'en' ? 'Settings' : 'Pengaturan'}</div>
+                    <div className="mt-1 text-xs text-muted">{settings.lang === 'en' ? 'Preferences are saved in this browser.' : 'Preferensi disimpan di browser ini.'}</div>
+                  </div>
+                  <button type="button" onClick={() => setSettingsOpen(false)} className="rounded-md border border-border px-2 py-1 text-xs text-muted hover:text-text">
+                    {settings.lang === 'en' ? 'Close' : 'Tutup'}
+                  </button>
+                </div>
+
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-muted">{settings.lang === 'en' ? 'Language' : 'Bahasa'}</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateSetting('lang', 'id')}
+                        className={`rounded-lg border px-3 py-2 text-sm ${settings.lang === 'id' ? 'border-accent bg-accent/10 text-accent' : 'border-border bg-bg text-muted hover:text-text'}`}
+                      >
+                        Indonesia
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateSetting('lang', 'en')}
+                        className={`rounded-lg border px-3 py-2 text-sm ${settings.lang === 'en' ? 'border-accent bg-accent/10 text-accent' : 'border-border bg-bg text-muted hover:text-text'}`}
+                      >
+                        English
+                      </button>
+                    </div>
+                    <div className="mt-1.5 text-[11px] text-muted">
+                      {settings.lang === 'en' ? 'Language preference is saved (UI translation in progress).' : 'Preferensi bahasa disimpan (terjemahan UI bertahap).'}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-muted">{settings.lang === 'en' ? 'Currency' : 'Mata uang'}</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => updateSetting('currency', 'IDR')}
+                        className={`rounded-lg border px-3 py-2 text-sm ${settings.currency === 'IDR' ? 'border-accent bg-accent/10 text-accent' : 'border-border bg-bg text-muted hover:text-text'}`}
+                      >
+                        IDR (Rp)
+                      </button>
+                      <button
+                        type="button"
+                        disabled
+                        className="cursor-not-allowed rounded-lg border border-border bg-bg/50 px-3 py-2 text-sm text-muted/60"
+                        title={settings.lang === 'en' ? 'Other regions are still in development' : 'Untuk region lain masih dalam tahap pengembangan'}
+                      >
+                        USD
+                      </button>
+                    </div>
+                    <div className="mt-1.5 text-[11px] text-muted">
+                      {settings.lang === 'en' ? 'For other regions, this is still in development.' : 'Untuk region lain masih dalam tahap pengembangan.'}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-border pt-4">
+                    <label className="mb-1.5 block text-xs font-medium text-muted">{settings.lang === 'en' ? 'Local data' : 'Data lokal'}</label>
+                    <button
+                      type="button"
+                      onClick={resetLocalData}
+                      className="w-full rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-200 hover:bg-red-500/15"
+                    >
+                      {settings.lang === 'en' ? 'Reset local data' : 'Reset data lokal'}
+                    </button>
+                    <div className="mt-1.5 text-[11px] text-muted">
+                      {settings.lang === 'en' ? 'Clears wishlist, cart, preferences, and Steam sync on this browser.' : 'Menghapus wishlist, cart, preferensi, dan sinkron Steam di browser ini.'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
@@ -524,9 +657,9 @@ export default function App() {
                 <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/75 to-transparent" />
                 <div className="absolute inset-0 flex items-end p-6 md:p-8">
                   <div className="max-w-xl">
-                    <div className="mb-2 inline-flex rounded bg-accent px-2 py-1 text-xs font-bold text-[#171A21]">TRENDING DEAL</div>
+                    <div className="mb-2 inline-flex rounded bg-accent px-2 py-1 text-xs font-bold text-[#171A21]">{tr('DEAL UNGGULAN', 'TRENDING DEAL')}</div>
                     <h1 className="text-3xl font-bold text-text md:text-5xl">{topDeal.name}</h1>
-                    <p className="mt-2 text-sm text-muted md:text-base">{(topDeal.genres || []).slice(0, 3).join(' · ')} · Rating {ratingPct(topDeal)}%</p>
+                    <p className="mt-2 text-sm text-muted md:text-base">{(topDeal.genres || []).slice(0, 3).join(' · ')} · {tr('Rating', 'Rating')} {ratingPct(topDeal)}%</p>
                     <div className="mt-4 flex items-center gap-3">
                       {topDeal.discount_percent > 0 && <span className="text-sm text-muted line-through">{fmtIdr(topDeal.price_idr)}</span>}
                       <span className="text-2xl font-bold text-accent">{fmtIdr(topDeal.final_price_idr)}</span>
@@ -534,7 +667,7 @@ export default function App() {
                     </div>
                     <div className="mt-5 flex flex-wrap gap-3">
                       <button type="button" onClick={() => setPage('builder')} className="rounded-lg bg-accent px-4 py-2.5 text-sm font-semibold text-[#171A21] hover:brightness-110">Build My Cart</button>
-                      <button type="button" onClick={() => setPage('deals')} className="rounded-lg border border-border bg-bg/70 px-4 py-2.5 text-sm text-text hover:border-muted">Lihat Deals</button>
+                      <button type="button" onClick={() => setPage('deals')} className="rounded-lg border border-border bg-bg/70 px-4 py-2.5 text-sm text-text hover:border-muted">{tr('Lihat Deals', 'View Deals')}</button>
                     </div>
                   </div>
                 </div>
@@ -546,47 +679,47 @@ export default function App() {
                 <div className="flex items-center gap-4">
                   {activeSaleEvent.image && <img src={activeSaleEvent.image} alt={activeSaleEvent.name} className="hidden h-16 w-28 rounded-lg object-cover sm:block" loading="lazy" />}
                   <div>
-                    <div className="text-xs font-semibold uppercase tracking-wide text-accent">Event sedang berlangsung</div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-accent">{tr('Event sedang berlangsung', 'Event is live')}</div>
                     <div className="mt-1 text-lg font-semibold text-text">{activeSaleEvent.name}</div>
-                    <div className="mt-1 text-sm text-muted">Lihat semua game diskon Winter Sale.</div>
+                    <div className="mt-1 text-sm text-muted">{tr('Lihat semua game diskon event ini.', 'See all discounted games in this event.')}</div>
                   </div>
                 </div>
-                <span className="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-[#171A21]">Lihat event</span>
+                <span className="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-[#171A21]">{tr('Lihat event', 'View event')}</span>
               </button>
             )}
 
             <div className="grid gap-3 sm:grid-cols-3">
-              <Stat label="Game diskon" value={String(catalog.filter((g) => g.discount_percent > 0).length)} />
-              <Stat label="Katalog berbayar" value={String(catalog.length)} />
-              <Stat label="Update harga" value={fmtDate(lastUpdated)} />
+              <Stat label={tr('Game diskon', 'Discounted games')} value={String(catalog.filter((g) => g.discount_percent > 0).length)} />
+              <Stat label={tr('Katalog berbayar', 'Paid catalog')} value={String(catalog.length)} />
+              <Stat label={tr('Update harga', 'Price updated')} value={fmtDate(lastUpdated, settings.lang)} />
             </div>
 
             <div className="rounded-xl border border-border bg-surface p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-semibold text-text">Ringkasan Diskon</h2>
-                  <p className="mt-1 text-sm text-muted">Diskon terbesar saat ini.</p>
+                  <h2 className="text-xl font-semibold text-text">{tr('Ringkasan Diskon', 'Deals Overview')}</h2>
+                  <p className="mt-1 text-sm text-muted">{tr('Diskon terbesar saat ini.', 'Top discounts right now.')}</p>
                 </div>
-                <button type="button" onClick={() => setPage('deals')} className="text-sm text-muted underline decoration-border hover:text-text">Lihat semua</button>
+                <button type="button" onClick={() => setPage('deals')} className="text-sm text-muted underline decoration-border hover:text-text">{tr('Lihat semua', 'See all')}</button>
               </div>
               <div className="mt-4 flex items-center gap-3">
-                <button type="button" onClick={() => scrollDeals(-1)} aria-label="Geser kiri" className="shrink-0 self-center rounded-full border border-border bg-bg p-3 text-muted hover:text-text">←</button>
+                <button type="button" onClick={() => scrollDeals(-1)} aria-label={tr('Geser kiri', 'Scroll left')} className="shrink-0 self-center rounded-full border border-border bg-bg p-3 text-muted hover:text-text">‹</button>
                 <div ref={dealsRowRef} className="no-scrollbar -mx-1 flex min-w-0 flex-1 gap-4 overflow-x-auto scroll-smooth px-1 pb-1 snap-x snap-mandatory">
                   {trending.map((g) => (
                     <div key={g.appid} className="w-64 shrink-0 snap-start sm:w-72">
-                      <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />
+                      <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} lang={settings.lang} />
                     </div>
                   ))}
                 </div>
-                <button type="button" onClick={() => scrollDeals(1)} aria-label="Geser kanan" className="shrink-0 self-center rounded-full border border-border bg-bg p-3 text-muted hover:text-text">→</button>
+                <button type="button" onClick={() => scrollDeals(1)} aria-label={tr('Geser kanan', 'Scroll right')} className="shrink-0 self-center rounded-full border border-border bg-bg p-3 text-muted hover:text-text">›</button>
               </div>
             </div>
 
             <div className="rounded-xl border border-border bg-surface p-5">
-              <h2 className="text-xl font-semibold text-text">Rekomendasi Game</h2>
-              <p className="mt-1 text-sm text-muted">Pilih genre favorit. Aku carikan 9 game diskon dengan harga paling murah dari genre itu (game yang sudah dimiliki dikecualikan).</p>
+              <h2 className="text-xl font-semibold text-text">{tr('Rekomendasi Game', 'Game Recommendations')}</h2>
+              <p className="mt-1 text-sm text-muted">{tr('Pilih genre favorit. Aku carikan 9 game diskon dengan harga paling murah dari genre itu (game yang sudah dimiliki dikecualikan).', 'Pick your favorite genres. I\'ll find 9 discounted games with the lowest prices in those genres (owned games excluded).')}</p>
               <div className="mt-4">
-                <div className="mb-2 text-sm text-muted">Genre favorit</div>
+                <div className="mb-2 text-sm text-muted">{tr('Genre favorit', 'Favorite genres')}</div>
                 <div className="flex flex-wrap gap-2">
                   {genreOptions.map((g) => {
                     const active = favGenres.includes(g);
@@ -599,17 +732,17 @@ export default function App() {
                 </div>
               </div>
               {recError && <div className="mt-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">{recError}</div>}
-              {recLoading && <div className="mt-4 text-sm text-muted">Memuat rekomendasi...</div>}
+              {recLoading && <div className="mt-4 text-sm text-muted">{tr('Memuat rekomendasi...', 'Loading recommendations...')}</div>}
               {recs && (
                 <div className="mt-5">
                   {recs.items.length === 0 ? (
-                    <div className="rounded-xl border border-border bg-bg px-5 py-8 text-center text-muted">{recs.message || 'Tidak ada rekomendasi.'}</div>
+                    <div className="rounded-xl border border-border bg-bg px-5 py-8 text-center text-muted">{recs.message || tr('Tidak ada rekomendasi.', 'No recommendations.')}</div>
                   ) : (
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                       {recs.items.map((g) => (
                         <div key={g.appid} className="space-y-2">
-                          <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />
-                          <div className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-muted"><span className="text-text">Alasan:</span> {g.reason}</div>
+                          <GameCard game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} lang={settings.lang} />
+                          <div className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-muted"><span className="text-text">{tr('Alasan:', 'Reason:')}</span> {g.reason}</div>
                         </div>
                       ))}
                     </div>
@@ -623,29 +756,29 @@ export default function App() {
             <section className="rounded-xl border border-border bg-surface p-5">
               <h1 className="text-2xl font-semibold text-text">Budget Builder</h1>
               <p className="mt-1 text-sm text-muted">
-                Masukkan budget. Aku carikan kombinasi game Steam paling optimal sesuai mode.
+                {tr('Masukkan budget. Aku carikan kombinasi game Steam paling optimal sesuai mode.', "Enter your budget. I'll find the most optimal Steam game combo for your selected mode.")}
               </p>
 
               <form onSubmit={onBuild} className="mt-5 grid gap-3 md:grid-cols-[1fr_220px_auto] md:items-end">
                 <label>
-                  <span className="mb-1 block text-sm text-muted">Budget (IDR)</span>
+                  <span className="mb-1 block text-sm text-muted">{tr('Budget (IDR)','Budget (IDR)')}</span>
                   <input
                     inputMode="numeric"
                     value={budget}
                     onChange={(e) => setBudget(e.target.value)}
                     className="w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-text outline-none focus:border-accent"
-                    placeholder="contoh: 360000"
+                    placeholder={tr('contoh: 360000','e.g. 360000')}
                   />
                 </label>
                 <label>
-                  <span className="mb-1 block text-sm text-muted">Mode</span>
+                  <span className="mb-1 block text-sm text-muted">{tr('Mode','Mode')}</span>
                   <select
                     value={mode}
                     onChange={(e) => setMode(e.target.value)}
                     className="w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-text outline-none focus:border-accent"
                   >
                     {MODES.map((m) => (
-                      <option key={m.value} value={m.value}>{m.label}</option>
+                      <option key={m.value} value={m.value}>{m.label[settings.lang]}</option>
                     ))}
                   </select>
                 </label>
@@ -654,13 +787,13 @@ export default function App() {
                   disabled={loading}
                   className="rounded-lg bg-accent px-5 py-2.5 font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60"
                 >
-                  {loading ? 'Menghitung...' : 'Build My Cart'}
+                  {loading ? tr('Menghitung...','Calculating...') : 'Build My Cart'}
                 </button>
               </form>
 
               {mode === 'genre' && (
                 <div className="mt-4">
-                  <div className="mb-2 text-sm text-muted">Pilih genre</div>
+                  <div className="mb-2 text-sm text-muted">{tr('Pilih genre','Select genres')}</div>
                   <div className="flex flex-wrap gap-2">
                     {genreOptions.map((g) => {
                       const active = genres.includes(g);
@@ -680,7 +813,7 @@ export default function App() {
                       );
                     })}
                     {genreOptions.length === 0 && (
-                      <span className="text-sm text-muted">Genre muncul setelah katalog dimuat.</span>
+                      <span className="text-sm text-muted">{tr('Genre muncul setelah katalog dimuat.','Genres appear after the catalog loads.')}</span>
                     )}
                   </div>
                 </div>
@@ -688,11 +821,11 @@ export default function App() {
 
               {(pinned.length > 0 || excludeIds.length > 0) && (
                 <div className="mt-4 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted">
-                  {pinned.length > 0 && <>Wishlist dipin: <span className="text-text">{pinned.length} game</span></>}
+                  {pinned.length > 0 && <>{tr('Wishlist dipin:','Pinned wishlist:')} <span className="text-text">{pinned.length} {tr('game','games')}</span></>}
                   {pinned.length > 0 && excludeIds.length > 0 && <span className="mx-2">·</span>}
-                  {excludeIds.length > 0 && <>Dikecualikan: <span className="text-text">{excludeIds.length} game</span></>}
-                  {pinned.length > 0 && <button type="button" onClick={() => setPinned([])} className="ml-3 underline decoration-border hover:text-text">lepas pin</button>}
-                  {excludeIds.length > 0 && <button type="button" onClick={() => { setExcludeIds([]); setLockedIds([]); if (result) void buildWith({ pinnedIds: pinned, exclude: [], locked: [] }); }} className="ml-3 underline decoration-border hover:text-text">reset pengecualian</button>}
+                  {excludeIds.length > 0 && <>{tr('Dikecualikan:','Excluded:')} <span className="text-text">{excludeIds.length} {tr('game','games')}</span></>}
+                  {pinned.length > 0 && <button type="button" onClick={() => setPinned([])} className="ml-3 underline decoration-border hover:text-text">{tr('lepas pin','unpin')}</button>}
+                  {excludeIds.length > 0 && <button type="button" onClick={() => { setExcludeIds([]); setLockedIds([]); if (result) void buildWith({ pinnedIds: pinned, exclude: [], locked: [] }); }} className="ml-3 underline decoration-border hover:text-text">{tr('reset pengecualian','reset exclusions')}</button>}
                 </div>
               )}
 
@@ -706,20 +839,20 @@ export default function App() {
             {result && (
               <section className="mt-6">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Stat label="Game masuk budget" value={String(result.items.length)} accent />
+                  <Stat label={tr('Game masuk budget','Games in budget')} value={String(result.items.length)} accent />
                   <Stat label="Total" value={fmtIdr(result.total)} />
-                  <Stat label="Sisa budget" value={fmtIdr(result.remaining)} />
-                  <Stat label="Terpakai" value={`${Number(result.percent_used).toFixed(2)}%`} />
+                  <Stat label={tr('Sisa budget','Remaining budget')} value={fmtIdr(result.remaining)} />
+                  <Stat label={tr('Terpakai','Used')} value={`${Number(result.percent_used).toFixed(2)}%`} />
                 </div>
 
                 {result.items.length === 0 ? (
                   <div className="mt-4 rounded-xl border border-border bg-surface px-5 py-8 text-center text-muted">
-                    {result.message || 'Tidak ada game yang muat dengan budget ini.'}
+                    {result.message || tr('Tidak ada game yang muat dengan budget ini.','No games fit this budget.')}
                   </div>
                 ) : (
                   <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {result.items.map((g) => (
-                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} onSwap={swapGame} swapping={loading} />
+                      <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} onSwap={swapGame} swapping={loading} lang={settings.lang} />
                     ))}
                   </div>
                 )}
@@ -732,27 +865,27 @@ export default function App() {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h1 className="text-2xl font-semibold text-text">Deals</h1>
-                <p className="mt-1 text-sm text-muted">Game diskon Steam (IDR). Update harga terakhir: {fmtDate(lastUpdated)}</p>
+                <p className="mt-1 text-sm text-muted">{tr('Game diskon Steam (IDR). Update harga terakhir:', 'Discounted Steam games (IDR). Last price update:')} {fmtDate(lastUpdated, settings.lang)}</p>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <label>
-                  <span className="mb-1 block text-sm text-muted">Urutkan</span>
+                  <span className="mb-1 block text-sm text-muted">{tr('Urutkan','Sort')}</span>
                   <select value={dealSort} onChange={(e) => setDealSort(e.target.value)} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent">
-                    {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                    {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label[settings.lang]}</option>)}
                   </select>
                 </label>
                 <label>
-                  <span className="mb-1 block text-sm text-muted">Filter genre</span>
+                  <span className="mb-1 block text-sm text-muted">{tr('Filter genre','Genre filter')}</span>
                   <select value={dealGenre} onChange={(e) => setDealGenre(e.target.value)} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent">
-                    <option value="">Semua genre</option>
+                    <option value="">{tr('Semua genre','All genres')}</option>
                     {genreOptions.map((g) => <option key={g} value={g}>{g}</option>)}
                   </select>
                 </label>
                 <label>
-                  <span className="mb-1 block text-sm text-muted">Event</span>
+                  <span className="mb-1 block text-sm text-muted">{tr('Event','Event')}</span>
                   <select value={dealEvent} onChange={(e) => setDealEvent(e.target.value)} className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text outline-none focus:border-accent">
-                    <option value="">Semua diskon</option>
-                    {activeSaleEvent && <option value={activeSaleEvent.name}>{activeSaleEvent.name} (semua diskon)</option>}
+                    <option value="">{tr('Semua diskon','All discounts')}</option>
+                    {activeSaleEvent && <option value={activeSaleEvent.name}>{activeSaleEvent.name} ({tr('semua diskon','all discounts')})</option>}
                   </select>
                 </label>
               </div>
@@ -765,14 +898,14 @@ export default function App() {
             )}
 
             {dealsLoading ? (
-              <div className="mt-6 text-sm text-muted">Memuat deals...</div>
+              <div className="mt-6 text-sm text-muted">{tr('Memuat deals...','Loading deals...')}</div>
             ) : deals.length === 0 ? (
               <div className="mt-6 rounded-xl border border-border bg-surface px-5 py-8 text-center text-muted">
-                Tidak ada game diskon untuk filter ini.
+                {tr('Tidak ada game diskon untuk filter ini.','No discounted games for this filter.')}
               </div>
             ) : (
               <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {deals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} />)}
+                {deals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} lang={settings.lang} />)}
               </div>
             )}
           </section>
@@ -976,6 +1109,9 @@ function IconCalendar() {
 function IconMenu({ open, small }) {
   const size = small ? 16 : 20;
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0">{open ? <path d="M15 6 9 12l6 6M5 6v12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /> : <path d="M9 6l6 6-6 6M19 6v12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />}</svg>;
+}
+function IconGear() {
+  return <IconBase><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" stroke="currentColor" strokeWidth="1.6" /><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-1.7-3-2.3.8a7 7 0 0 0-1.7-1l-.3-2.4h-3.4l-.3 2.4a7 7 0 0 0-1.7 1l-2.3-.8-1.7 3 2 1.5a7 7 0 0 0 0 2l-2 1.5 1.7 3 2.3-.8c.5.4 1.1.8 1.7 1l.3 2.4h3.4l.3-2.4c.6-.2 1.2-.6 1.7-1l2.3.8 1.7-3-2-1.5c.1-.3.1-.7.1-1Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" /></IconBase>;
 }
 
 function Stat({ label, value, accent }) {
