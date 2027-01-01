@@ -132,6 +132,8 @@ export default function App() {
   const [dealSort, setDealSort] = useState('discount');
   const [dealGenre, setDealGenre] = useState('');
   const [dealEvent, setDealEvent] = useState('');
+  const [dealPage, setDealPage] = useState(1);
+  const dealsPerPage = 15;
   const [lastUpdated, setLastUpdated] = useState(null);
 
   const [wishlist, setWishlist] = useState(() => loadWishlist());
@@ -260,6 +262,8 @@ export default function App() {
     .filter((g) => g.discount_percent > 0)
     .sort((a, b) => (b.discount_percent - a.discount_percent) || (a.final_price_idr - b.final_price_idr) || ((b.total_reviews || 0) - (a.total_reviews || 0))), [catalog]);
   const activeSaleEvent = STEAM_EVENTS.map((e) => ({ ...e, status: eventStatus(e.start, e.end) })).find((e) => e.status === 'active' && /sale/i.test(e.name)) || null;
+
+  useEffect(() => { setDealPage(1); }, [dealSort, dealGenre, dealEvent, page]);
 
   useEffect(() => {
     if (page !== 'deals') return;
@@ -903,11 +907,57 @@ export default function App() {
               <div className="mt-6 rounded-xl border border-border bg-surface px-5 py-8 text-center text-muted">
                 {tr('Tidak ada game diskon untuk filter ini.','No discounted games for this filter.')}
               </div>
-            ) : (
-              <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {deals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} lang={settings.lang} />)}
-              </div>
-            )}
+            ) : (() => {
+              const totalDealPages = Math.max(1, Math.ceil(deals.length / dealsPerPage));
+              const safeDealPage = Math.min(dealPage, totalDealPages);
+              const start = (safeDealPage - 1) * dealsPerPage;
+              const pageDeals = deals.slice(start, start + dealsPerPage);
+              const pageItems = (() => {
+                if (totalDealPages <= 7) return Array.from({ length: totalDealPages }, (_, i) => i + 1);
+                const items = [];
+                const left = Math.max(2, safeDealPage - 2);
+                const right = Math.min(totalDealPages - 1, safeDealPage + 2);
+                items.push(1);
+                if (left > 2) items.push('...');
+                for (let p = left; p <= right; p++) items.push(p);
+                if (right < totalDealPages - 1) items.push('...');
+                items.push(totalDealPages);
+                return items;
+              })();
+              return (
+                <>
+                  <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {pageDeals.map((g) => <GameCard key={g.appid} game={g} wished={isWished(g.appid)} onToggleWish={toggleWishlist} compared={compareIds.includes(g.appid)} onToggleCompare={toggleCompare} inCart={cartIds.includes(g.appid)} onToggleCart={toggleCart} lang={settings.lang} />)}
+                  </div>
+                  <div className="mt-6 flex flex-col items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 sm:flex-row">
+                    <div className="text-sm text-muted">
+                      {tr('Menampilkan', 'Showing')} {start + 1}-{start + pageDeals.length} {tr('dari', 'of')} {deals.length} {tr('game', 'games')}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button type="button" onClick={() => setDealPage((p) => Math.max(1, p - 1))} disabled={safeDealPage === 1} aria-label={tr('Halaman sebelumnya', 'Previous page')} className="rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-50">
+                        &lt;
+                      </button>
+                      {pageItems.map((item, idx) => item === '...' ? (
+                        <span key={`dots-${idx}`} className="px-1 text-sm text-muted">...</span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setDealPage(item)}
+                          aria-current={item === safeDealPage ? 'page' : undefined}
+                          className={`min-w-[38px] rounded-lg border px-3 py-2 text-sm ${item === safeDealPage ? 'border-accent bg-accent/15 font-semibold text-accent' : 'border-border bg-bg text-muted hover:text-text'}`}
+                        >
+                          {item}
+                        </button>
+                      ))}
+                      <button type="button" onClick={() => setDealPage((p) => Math.min(totalDealPages, p + 1))} disabled={safeDealPage === totalDealPages} aria-label={tr('Halaman berikutnya', 'Next page')} className="rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted hover:text-text disabled:cursor-not-allowed disabled:opacity-50">
+                        &gt;
+                      </button>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </section>
         ) : page === 'wishlist' ? (
           <section>
