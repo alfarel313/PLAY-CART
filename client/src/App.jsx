@@ -316,12 +316,13 @@ export default function App() {
       setError(tr('Pilih minimal satu genre.', 'Select at least one genre.'));
       return;
     }
+    const mergedExclude = [...new Set([...(exclude || []), ...(ownedAppIds || [])].map((x) => Number(x)).filter(Number.isFinite))];
     setLoading(true);
     try {
       const res = await fetch('/api/builder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ budget: num, mode, genres, pinned: [...new Set([...pinnedIds, ...locked])], exclude }),
+        body: JSON.stringify({ budget: num, mode, genres, pinned: [...new Set([...pinnedIds, ...locked])], exclude: mergedExclude }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -823,11 +824,13 @@ export default function App() {
                 </div>
               )}
 
-              {(pinned.length > 0 || excludeIds.length > 0) && (
+              {(pinned.length > 0 || excludeIds.length > 0 || ownedAppIds.length > 0) && (
                 <div className="mt-4 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-muted">
                   {pinned.length > 0 && <>{tr('Wishlist dipin:','Pinned wishlist:')} <span className="text-text">{pinned.length} {tr('game','games')}</span></>}
-                  {pinned.length > 0 && excludeIds.length > 0 && <span className="mx-2">·</span>}
+                  {pinned.length > 0 && (excludeIds.length > 0 || ownedAppIds.length > 0) && <span className="mx-2">·</span>}
                   {excludeIds.length > 0 && <>{tr('Dikecualikan:','Excluded:')} <span className="text-text">{excludeIds.length} {tr('game','games')}</span></>}
+                  {excludeIds.length > 0 && ownedAppIds.length > 0 && <span className="mx-2">·</span>}
+                  {ownedAppIds.length > 0 && <>{tr('Library Steam dikecualikan:','Steam library excluded:')} <span className="text-text">{ownedAppIds.length} {tr('game','games')}</span></>}
                   {pinned.length > 0 && <button type="button" onClick={() => setPinned([])} className="ml-3 underline decoration-border hover:text-text">{tr('lepas pin','unpin')}</button>}
                   {excludeIds.length > 0 && <button type="button" onClick={() => { setExcludeIds([]); setLockedIds([]); if (result) void buildWith({ pinnedIds: pinned, exclude: [], locked: [] }); }} className="ml-3 underline decoration-border hover:text-text">{tr('reset pengecualian','reset exclusions')}</button>}
                 </div>
