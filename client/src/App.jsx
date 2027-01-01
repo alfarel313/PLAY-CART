@@ -40,6 +40,112 @@ function saveWishlist(items) {
   localStorage.setItem(WISHLIST_KEY, JSON.stringify(items));
 }
 
+function sanitizeFilename(name) {
+  const cleaned = String(name || '')
+    .trim()
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .slice(0, 80)
+    .replace(/[. ]+$/g, '');
+  return cleaned || 'playcart-export';
+}
+
+function downloadBlob(content, filename, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(value) {
+  const s = value == null ? '' : String(value);
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function exportGamesExcel(games, baseName, lang = 'id') {
+  const t = (id, en) => (lang === 'en' ? en : id);
+  const esc = (v) => String(v ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+  const list = games || [];
+  const rows = list.map((g, i) => {
+    const img = g.header_image || '';
+    const link = g.steam_url || (g.appid ? `https://store.steampowered.com/app/${g.appid}` : '');
+    const priceNum = Number.isFinite(Number(g.final_price_idr)) ? Number(g.final_price_idr) : null;
+    const discount = Number.isFinite(Number(g.discount_percent)) ? Number(g.discount_percent) : 0;
+    const name = g.name || '';
+    const priceText = priceNum == null ? '-' : `Rp ${priceNum.toLocaleString('id-ID')}`;
+    const rowBg = i % 2 === 0 ? '#ffffff' : '#f8fafc';
+
+    return `
+      <tr>
+        <td rowspan="3" style="border:1px solid #cbd5e1; text-align:center; padding:6px; background:${rowBg}; width:56px; vertical-align:middle; font-weight:700;">${i + 1}</td>
+        <td rowspan="3" style="border:1px solid #cbd5e1; text-align:center; padding:6px; background:${rowBg}; width:170px; height:140px; vertical-align:middle;">
+          ${img ? `<a href="${esc(img)}"><img src="${esc(img)}" width="150" height="84" style="display:block;margin:0 auto;width:150px;height:84px;object-fit:cover;border:0;" alt="${esc(name)}"/></a>` : `<span style="color:#6b7280;font-size:11px;">${esc(t('Tidak ada foto', 'No image'))}</span>`}
+        </td>
+        <td style="border:1px solid #cbd5e1; padding:8px; background:${rowBg}; font-weight:700; color:#111827;">${esc(name)}</td>
+        <td style="border:1px solid #cbd5e1; text-align:center; padding:8px; background:${rowBg}; color:#059669; font-weight:700;">-${discount}%</td>
+        <td style="border:1px solid #cbd5e1; text-align:right; padding:8px; background:${rowBg}; font-weight:700; mso-number-format:'#,##0';">${priceNum == null ? '-' : priceNum}</td>
+        <td style="border:1px solid #cbd5e1; text-align:center; padding:8px; background:${rowBg};">${link ? `<a href="${esc(link)}" style="color:#2563eb;text-decoration:underline;font-weight:700;">Steam</a>` : '-'}</td>
+      </tr>
+      <tr>
+        <td style="border:1px solid #cbd5e1; padding:6px 8px; background:${rowBg}; color:#475569; font-size:11px;">${esc(t('Harga tampil', 'Display price'))}</td>
+        <td colspan="3" style="border:1px solid #cbd5e1; padding:6px 8px; background:${rowBg}; color:#111827; font-size:11px;">${esc(priceText)}</td>
+      </tr>
+      <tr>
+        <td style="border:1px solid #cbd5e1; padding:6px 8px; background:${rowBg}; color:#475569; font-size:11px;">${esc(t('Link', 'Link'))}</td>
+        <td colspan="3" style="border:1px solid #cbd5e1; padding:6px 8px; background:${rowBg}; font-size:11px; word-break:break-all;">${link ? `<a href="${esc(link)}" style="color:#2563eb;text-decoration:underline;">${esc(link)}</a>` : '-'}</td>
+      </tr>`;
+  });
+
+  const title = esc(baseName || 'PlayCart');
+  const html = `<!doctype html><html><head><meta charset="UTF-8">
+  <style>
+    body { font-family: Arial, Helvetica, sans-serif; background:#ffffff; margin:0; }
+    .wrap { padding: 14px; }
+    h2 { margin: 0 0 6px 0; font-size: 20px; color:#111827; }
+    .meta { margin: 0 0 12px 0; color:#4b5563; font-size:12px; }
+    table.report { border-collapse: collapse; width: 100%; table-layout: fixed; }
+    th { border:1px solid #94a3b8; background:#111827; color:#ffffff; padding:8px; font-size:12px; text-align:center; }
+  </style></head><body>
+    <div class="wrap">
+      <h2>${title}</h2>
+      <p class="meta">${esc(t('Total game', 'Total games'))}: ${list.length}</p>
+      <table class="report">
+        <colgroup>
+          <col style="width:56px"/>
+          <col style="width:170px"/>
+          <col style="width:280px"/>
+          <col style="width:90px"/>
+          <col style="width:130px"/>
+          <col style="width:120px"/>
+        </colgroup>
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>${esc(t('Foto', 'Image'))}</th>
+            <th>${esc(t('Nama Game', 'Game Name'))}</th>
+            <th>${esc(t('Diskon', 'Discount'))}</th>
+            <th>${esc(t('Harga (IDR)', 'Price (IDR)'))}</th>
+            <th>${esc(t('Link Steam', 'Steam Link'))}</th>
+          </tr>
+        </thead>
+        <tbody>${rows.join('')}</tbody>
+      </table>
+    </div>
+  </body></html>`;
+  downloadBlob(html, `${sanitizeFilename(baseName)}.xls`, 'application/vnd.ms-excel;charset=utf-8;');
+}
+
 const MODES = [
   { value: 'value', label: { id: 'Value Mode', en: 'Value Mode' } },
   { value: 'max_games', label: { id: 'Maximum Games', en: 'Maximum Games' } },
@@ -415,6 +521,27 @@ export default function App() {
     setCartIds([]);
   }
 
+  function askExportFilename(defaultName) {
+    const name = window.prompt(tr('Nama file export (tanpa ekstensi):', 'Export file name (without extension):'), defaultName);
+    if (name == null) return null;
+    return sanitizeFilename(name);
+  }
+
+  function exportCart() {
+    if (cartItems.length === 0) return;
+    const base = askExportFilename(tr('playcart-cart', 'playcart-cart'));
+    if (!base) return;
+    exportGamesExcel(cartItems, base, settings.lang);
+  }
+
+  function exportBuilder() {
+    const items = result?.items || [];
+    if (items.length === 0) return;
+    const base = askExportFilename(tr('playcart-budget-builder', 'playcart-budget-builder'));
+    if (!base) return;
+    exportGamesExcel(items, base, settings.lang);
+  }
+
 
   async function onSyncSteam(e) {
     e.preventDefault();
@@ -759,10 +886,21 @@ export default function App() {
         ) : page === 'builder' ? (
           <>
             <section className="rounded-xl border border-border bg-surface p-5">
-              <h1 className="text-2xl font-semibold text-text">Budget Builder</h1>
-              <p className="mt-1 text-sm text-muted">
-                {tr('Masukkan budget. Aku carikan kombinasi game Steam paling optimal sesuai mode.', "Enter your budget. I'll find the most optimal Steam game combo for your selected mode.")}
-              </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <h1 className="text-2xl font-semibold text-text">Budget Builder</h1>
+                  <p className="mt-1 text-sm text-muted">
+                    {tr('Masukkan budget. Aku carikan kombinasi game Steam paling optimal sesuai mode.', "Enter your budget. I'll find the most optimal Steam game combo for your selected mode.")}
+                  </p>
+                </div>
+                {result?.items?.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={exportBuilder} className="rounded-lg border border-accent/60 bg-surface px-3 py-2 text-sm text-accent hover:bg-accent/10">
+                      {tr('Export Excel', 'Export Excel')}
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <form onSubmit={onBuild} className="mt-5 grid gap-3 md:grid-cols-[1fr_220px_auto] md:items-end">
                 <label>
@@ -1005,20 +1143,22 @@ export default function App() {
           <section>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <button type="button" onClick={() => setPage(lastPage || 'home')} className="mb-3 text-sm text-muted underline decoration-border hover:text-text">← Kembali</button>
+                <button type="button" onClick={() => setPage(lastPage || 'home')} className="mb-3 text-sm text-muted underline decoration-border hover:text-text">← {tr('Kembali','Back')}</button>
                 <h1 className="text-2xl font-semibold text-accent">Cart</h1>
-                <p className="mt-1 text-sm text-muted">Racik game pilihanmu sendiri. Cart ini tersimpan di browser.</p>
+                <p className="mt-1 text-sm text-muted">{tr('Racik game pilihanmu sendiri. Cart ini tersimpan di browser.','Build your own game picks. This cart is saved in your browser.')}</p>
               </div>
               <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={exportCart} disabled={cartItems.length === 0} className="rounded-lg border border-accent/60 bg-surface px-3 py-2 text-sm text-accent hover:bg-accent/10 disabled:opacity-60">
+                  {tr('Export Excel', 'Export Excel')}
+                </button>
                 <button type="button" onClick={addCartToWishlist} disabled={cartItems.length === 0} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-[#171A21] hover:brightness-110 disabled:opacity-60">
-                  Masukkan semua ke Wishlist
+                  {tr('Masukkan semua ke Wishlist', 'Add all to Wishlist')}
                 </button>
                 {cartItems.length > 0 && (
-                  <button type="button" onClick={clearCart} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted hover:text-text">Kosongkan cart</button>
+                  <button type="button" onClick={clearCart} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted hover:text-text">{tr('Kosongkan cart','Clear cart')}</button>
                 )}
               </div>
             </div>
-
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
               <Stat label="Game di cart" value={String(cartItems.length)} accent />
               <Stat label="Total cart" value={fmtIdr(cartTotal)} />
