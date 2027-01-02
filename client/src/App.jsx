@@ -615,10 +615,13 @@ export default function App() {
       <aside className={`border-b border-border bg-bg transition-[width] duration-300 ease-in-out md:sticky md:top-0 md:flex md:h-screen md:shrink-0 md:flex-col md:overflow-hidden md:border-b-0 md:border-r ${sidebarOpen ? 'md:w-72' : 'md:w-20'}`}>
         <div className={`px-4 py-5 ${sidebarOpen ? '' : 'md:px-3'}`}>
           <div className={`flex items-center ${sidebarOpen ? 'justify-between' : 'justify-center'}`}>
-            <div className="flex items-center gap-3 overflow-hidden">
+            <div className={`flex min-w-0 items-center gap-3 ${sidebarOpen ? '' : 'overflow-hidden'}`}>
               <LogoMark />
-              <div className={`whitespace-nowrap transition-all duration-300 ${sidebarOpen ? 'max-w-[180px] opacity-100 translate-x-0' : 'max-w-0 opacity-0 -translate-x-2'}`}>
-                <div className="text-2xl font-bold tracking-wide text-text">
+              <div className={`whitespace-nowrap transition-all duration-300 ${sidebarOpen ? 'max-w-[220px] overflow-visible opacity-100 translate-x-0' : 'max-w-0 overflow-hidden opacity-0 -translate-x-2'}`}>
+                <div
+                  className="select-none pr-3 text-[22px] font-black uppercase leading-tight tracking-[0.12em] text-text"
+                  style={{ fontStyle: 'oblique 12deg', transform: 'skewX(-10deg) scaleX(1.04)', transformOrigin: 'left center' }}
+                >
                   <span className="text-accent">PLAY</span> CART
                 </div>
               </div>
@@ -1263,12 +1266,15 @@ function Tab({ active, onClick, icon, children, collapsed }) {
 
 function LogoMark() {
   return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 text-accent">
-      <path d="M7 7.5h11l-1 7.5H9.2L7 7.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
-      <path d="M7 7.5 6.2 5H4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-      <circle cx="10" cy="18" r="1.2" fill="currentColor" />
-      <circle cx="16" cy="18" r="1.2" fill="currentColor" />
-    </svg>
+    <img
+      src="/Logo.png"
+      alt="Play Cart logo"
+      width="32"
+      height="32"
+      className="h-8 w-8 shrink-0 rounded-md object-contain"
+      loading="eager"
+      decoding="async"
+    />
   );
 }
 
